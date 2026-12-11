@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -14,7 +15,7 @@ function assertAuthStorageKey(value) {
 
 export function createDesktopAuthStorage({ app, safeStorage, onDiagnostic }) {
   const filePath = path.join(app.getPath("userData"), AUTH_FILE_NAME);
-  let pendingWrite = Promise.resolve();
+  let queue = Promise.resolve();
 
   function reportDiagnostic(operation, error) {
     onDiagnostic?.({
@@ -25,54 +26,87 @@ export function createDesktopAuthStorage({ app, safeStorage, onDiagnostic }) {
   }
 
   async function readStore() {
+    let contents;
     try {
-      const contents = await fs.readFile(filePath);
-      const serialized = contents.toString("utf8");
-      const isLegacyPlainText = serialized.startsWith(PLAIN_TEXT_PREFIX);
-      if (isLegacyPlainText && !safeStorage.isEncryptionAvailable()) return {};
-      const json = isLegacyPlainText
-        ? serialized.slice(PLAIN_TEXT_PREFIX.length)
-        : safeStorage.decryptString(contents);
-      const parsed = JSON.parse(json);
-      const store = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-      if (isLegacyPlainText) await writeStore(store);
-      return store;
+      contents = await fs.readFile(filePath);
     } catch (error) {
-      if (error?.code === "ENOENT") return {};
+      if (error?.code === "ENOENT") return { store: {}, legacy: false };
       reportDiagnostic("read", error);
-      return {};
-    }
-  }
-
-  async function writeStore(store) {
-    if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error("Secure Windows credential encryption is unavailable. Pixores will not persist the account session.");
+      throw error;
     }
     try {
-      await fs.mkdir(path.dirname(filePath), { recursive: true });
-      const serialized = JSON.stringify(store);
-      const contents = safeStorage.encryptString(serialized);
-      await fs.writeFile(filePath, contents);
+      const text = contents.toString("utf8");
+      const legacy = text.startsWith(PLAIN_TEXT_PREFIX);
+      if (legacy && !safeStorage.isEncryptionAvailable()) {
+        throw new Error("Secure Windows credential encryption is unavailable.");
+      }
+      const json = legacy ? text.slice(PLAIN_TEXT_PREFIX.length) : safeStorage.decryptString(contents);
+      const store = JSON.parse(json);
+      if (!store || typeof store !== "object" || Array.isArray(store)) {
+        throw new Error("Invalid authentication storage format.");
+      }
+      return { store, legacy };
     } catch (error) {
-      reportDiagnostic("write", error);
+      reportDiagnostic("read", error);
       throw error;
     }
   }
 
+  async function writeStore(store) {
+    const directory = path.dirname(filePath);
+    const tempPath = path.join(directory, AUTH_FILE_NAME + "." + randomUUID() + ".tmp");
+    let staged = false;
+    try {
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error("Secure Windows credential encryption is unavailable. Pixores will not persist the account session.");
+      }
+      await fs.mkdir(directory, { recursive: true });
+      const contents = safeStorage.encryptString(JSON.stringify(store));
+      const file = await fs.open(tempPath, "wx", 0o600);
+      staged = true;
+      try {
+        await file.writeFile(contents);
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      await fs.rename(tempPath, filePath);
+      staged = false;
+    } catch (error) {
+      reportDiagnostic("write", error);
+      throw error;
+    } finally {
+      if (staged) await fs.unlink(tempPath).catch(() => {});
+    }
+  }
+
+  function serialize(operation) {
+    const result = queue.then(operation);
+    // Return the actual failure to its caller, but do not poison later reads or writes.
+    queue = result.catch(() => {});
+    return result;
+  }
+
   function updateStore(update) {
-    pendingWrite = pendingWrite.then(async () => {
-      const store = await readStore();
+    return serialize(async () => {
+      // A failed read is not an empty store: preserve the last encrypted copy.
+      const { store } = await readStore();
       await writeStore(update(store));
     });
-    return pendingWrite;
   }
 
   return {
     async getItem(rawKey) {
       const key = assertAuthStorageKey(rawKey);
-      await pendingWrite;
-      const store = await readStore();
-      return typeof store[key] === "string" ? store[key] : null;
+      return serialize(async () => {
+        try {
+          const { store, legacy } = await readStore();
+          if (legacy) await writeStore(store);
+          return Object.prototype.hasOwnProperty.call(store, key) && typeof store[key] === "string" ? store[key] : null;
+        } catch {
+          return null;
+        }
+      });
     },
 
     async setItem(rawKey, rawValue) {
