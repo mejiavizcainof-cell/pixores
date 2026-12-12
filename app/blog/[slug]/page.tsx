@@ -95,7 +95,10 @@ export async function generateMetadata({
   const modifiedTime = historyArticleGuides[slug]?.updatedAt || publishedTime;
 
   return {
-    title: post.title,
+    title:
+      post.slug === "best-image-format-for-social-media"
+        ? "JPG vs PNG vs WebP: Best Format for Social Media"
+        : post.title,
     description: post.description,
     robots: (!localPost || publicBlogSlugs.has(slug))
       ? { index: true, follow: true }
