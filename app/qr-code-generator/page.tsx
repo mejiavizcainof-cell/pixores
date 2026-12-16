@@ -7,35 +7,35 @@ const MAX_TEXT_LENGTH = 2000;
 
 export default function QrCodeGeneratorPage() {
   const [value, setValue] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [error, setError] = useState("");
+  const [qr, setQr] = useState<{ content: string; url?: string; error?: string } | null>(null);
+  const content = value.trim();
+  const imageUrl = qr?.content === content ? qr.url : undefined;
+  const error = content.length > MAX_TEXT_LENGTH
+    ? `Keep the text under ${MAX_TEXT_LENGTH} characters.`
+    : qr?.content === content ? qr.error : undefined;
 
   useEffect(() => {
-    let current = true;
-    const content = value.trim();
-    setError("");
-    if (!content) {
-      setImageUrl("");
-      return () => { current = false; };
-    }
-    if (content.length > MAX_TEXT_LENGTH) {
-      setImageUrl("");
-      setError(`Keep the text under ${MAX_TEXT_LENGTH} characters.`);
-      return () => { current = false; };
-    }
-    QRCode.toDataURL(content, { errorCorrectionLevel: "M", margin: 2, width: 800 })
-      .then((url) => { if (current) setImageUrl(url); })
-      .catch(() => { if (current) { setImageUrl(""); setError("This text is too long to create a QR code."); } });
-    return () => { current = false; };
-  }, [value]);
+    if (!content || content.length > MAX_TEXT_LENGTH) return;
 
-  const downloadPng = () => {
-    if (!imageUrl) return;
-    const link = document.createElement("a");
-    link.href = imageUrl;
-    link.download = "pixores-qr-code.png";
-    link.click();
-  };
+    let current = true;
+    let objectUrl: string | undefined;
+    QRCode.toDataURL(content, { errorCorrectionLevel: "M", margin: 2, width: 800 })
+      .then((dataUrl) => {
+        if (!current) return;
+        const encoded = dataUrl.slice(dataUrl.indexOf(",") + 1);
+        const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+        objectUrl = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+        setQr({ content, url: objectUrl });
+      })
+      .catch(() => {
+        if (current) setQr({ content, error: "This text is too long to create a QR code." });
+      });
+
+    return () => {
+      current = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [content]);
 
   return (
     <main className="mx-auto max-w-4xl space-y-7 px-5 py-10 md:px-10">
@@ -49,11 +49,19 @@ export default function QrCodeGeneratorPage() {
         <div className="space-y-4">
           <label htmlFor="qr-content" className="block space-y-2 font-semibold text-slate-900">
             <span>Website URL or text</span>
-            <textarea id="qr-content" value={value} maxLength={MAX_TEXT_LENGTH + 1} onChange={(event) => setValue(event.target.value)} rows={5} placeholder="https://example.com" className="block w-full rounded-xl border border-slate-300 p-3 font-normal" />
+            <textarea id="qr-content" value={value} maxLength={MAX_TEXT_LENGTH + 1} onChange={(event) => {
+              const nextValue = event.target.value;
+              if (nextValue.trim() !== content) setQr(null);
+              setValue(nextValue);
+            }} rows={5} placeholder="https://example.com" className="block w-full rounded-xl border border-slate-300 p-3 font-normal" />
           </label>
           <p className="text-sm text-slate-600">{value.length}/{MAX_TEXT_LENGTH} characters · Static QR code · PNG download</p>
           {error && <p role="alert" className="text-sm font-medium text-red-700">{error}</p>}
-          <button type="button" onClick={downloadPng} disabled={!imageUrl} className="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">Download QR code PNG</button>
+          {imageUrl ? (
+            <a href={imageUrl} download="pixores-qr-code.png" className="inline-block rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white hover:bg-blue-800">Download QR code PNG</a>
+          ) : (
+            <button type="button" disabled className="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download QR code PNG</button>
+          )}
         </div>
         <div className="flex min-h-64 items-center justify-center rounded-xl bg-slate-50 p-4">
           {imageUrl ? <img src={imageUrl} alt="Generated QR code preview" className="h-56 w-56" /> : <p className="text-center text-sm text-slate-500">Enter a URL or text to preview your QR code.</p>}

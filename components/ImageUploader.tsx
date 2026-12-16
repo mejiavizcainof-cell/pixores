@@ -10,9 +10,10 @@ interface ImageUploaderProps {
   accept: string;
   formatsLabel?: string;
   showCamera?: boolean;
+  multiple?: boolean;
 }
 
-export default function ImageUploader({ onChange, title, accept, formatsLabel = "JPG, PNG, WebP and HEIC", showCamera = true }: ImageUploaderProps) {
+export default function ImageUploader({ onChange, title, accept, formatsLabel = "JPG, PNG, WebP and HEIC", showCamera = true, multiple = false }: ImageUploaderProps) {
   const inputId = useId();
   const cameraInputId = `${inputId}-camera`;
 
@@ -21,7 +22,7 @@ export default function ImageUploader({ onChange, title, accept, formatsLabel = 
       <label htmlFor={inputId} className={styles.desktopPicker}>
         <Upload className={styles.icon} size={46} strokeWidth={1.8} />
         <h2 className={styles.title}>{title}</h2>
-        <p className={styles.description}>Choose an image from your device</p>
+        <p className={styles.description}>{multiple ? "Choose images from your device" : "Choose an image from your device"}</p>
         <p className={styles.formats}>{formatsLabel}</p>
       </label>
 
@@ -36,7 +37,7 @@ export default function ImageUploader({ onChange, title, accept, formatsLabel = 
         </label>
       </div>
 
-      <input id={inputId} type="file" accept={accept} onChange={onChange} className={styles.hiddenInput} />
+      <input id={inputId} type="file" accept={accept} multiple={multiple} onChange={onChange} className={styles.hiddenInput} />
       {showCamera && <input id={cameraInputId} type="file" accept="image/*" capture="environment" onChange={onChange} className={styles.hiddenInput} />}
     </div>
   );
