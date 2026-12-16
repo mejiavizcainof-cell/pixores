@@ -40,8 +40,8 @@ assert.deepEqual(
 const audioStudioUi = await fs.readFile("components/AudioStudio.tsx", "utf8");
 assert.match(audioStudioUi, /onPaste=\{handleLinkPaste\}/, "Ctrl+V and native paste must create structured link rows");
 assert.match(audioStudioUi, /onContextMenu=\{openPasteMenu\}/, "right-click must expose the Audio Studio paste action");
-assert.match(audioStudioUi, /ClipboardPaste size=\{16\} \/> Paste/, "Audio Studio must provide a visible Paste button");
-assert.match(audioStudioUi, /aria-label=\{`Remove link \$\{index \+ 1\}`\}/, "every pasted link row must have its own remove control");
+assert.match(audioStudioUi, /ClipboardPaste size=\{16\} \/> \{t\("Paste"\)\}/, "Audio Studio must provide a visible Paste button");
+assert.match(audioStudioUi, /aria-label=\{tr\("Remove link \{value\}", index \+ 1\)\}/, "every pasted link row must have its own remove control");
 assert.match(audioStudioUi, /Back to start/, "Audio Studio must provide a visible way back to the desktop start screen");
 assert.match(audioStudioUi, /router\.push\("\/video-maker\/start\?desktop=1"\)/, "closing Audio Studio must return home without closing Pixores");
 

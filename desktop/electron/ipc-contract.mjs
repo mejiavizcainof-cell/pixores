@@ -13,6 +13,7 @@ export const PIXORES_DESKTOP_CHANNELS = Object.freeze({
   elementLibraryList: "pixores:element-library:list",
   elementLibrarySave: "pixores:element-library:save",
   elementLibraryRemove: "pixores:element-library:remove",
+  elementLibraryCopyOutro: "pixores:element-library:copy-outro",
   downloadsListRecentImages: "pixores:downloads:list-recent-images",
   audioStudioCapabilities: "pixores:audio-studio:capabilities",
   audioStudioChooseFiles: "pixores:audio-studio:choose-files",

@@ -1,5 +1,7 @@
 "use client";
 
+import { useDesktopLocale } from "@/src/desktop-i18n";
+
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import DesktopAuthGate from "@/components/DesktopAuthGate";
@@ -191,6 +193,7 @@ function clearLicenseFromStorage() {
 }
 
 export default function VideoMakerStartPage() {
+  const { t } = useDesktopLocale();
   const [selectedFormatId, setSelectedFormatId] = useState("16_9");
   const [customWidth, setCustomWidth] = useState(1920);
   const [customHeight, setCustomHeight] = useState(1080);
@@ -546,12 +549,12 @@ export default function VideoMakerStartPage() {
             <Image className={styles.brandLogo} src="/pixores-logo.png" alt="Pixores" width={445} height={120} priority />
             <span className={styles.productName}>Pixores Video Maker Pro</span>
           </div>
-          <h1>Create without limits.</h1>
-          <p>Professional video editing, social clips, motion graphics, and Pixores creative tools in one focused desktop studio.</p>
+          <h1>{t("Create without limits.")}</h1>
+          <p>{t("Professional video editing, social clips, motion graphics, and Pixores creative tools in one focused desktop studio.")}</p>
         </div>
         <button className={styles.settingsButton} type="button" onClick={() => setShowSettings((current) => !current)}>
           <Settings size={18} />
-          Settings
+          {t("Settings")}
         </button>
       </section>
 
@@ -559,8 +562,8 @@ export default function VideoMakerStartPage() {
         <div className={styles.primaryPanel}>
           <div className={styles.panelHeader}>
             <div>
-              <span>New project</span>
-              <h2>Choose a format</h2>
+              <span>{t("New project")}</span>
+              <h2>{t("Choose a format")}</h2>
             </div>
             <MonitorCog size={22} />
           </div>
@@ -584,7 +587,7 @@ export default function VideoMakerStartPage() {
                   <span className={styles.formatPreviewShade} />
                   <span className={styles.formatSafeFrame} style={{ aspectRatio: `${format.width} / ${format.height}` }} />
                 </span>
-                <strong>{format.label}</strong>
+                <strong>{t(format.label)}</strong>
                 <small>{format.id === "custom" ? `${customWidth} x ${customHeight}` : `${format.width} x ${format.height}`}</small>
               </button>
             ))}
@@ -593,11 +596,11 @@ export default function VideoMakerStartPage() {
           {selectedFormatId === "custom" && (
             <div className={styles.customInputs}>
               <label>
-                Width
+                {t("Width")}
                 <input type="number" min={320} max={7680} value={customWidth} onChange={(event) => setCustomWidth(Number(event.target.value) || 1920)} />
               </label>
               <label>
-                Height
+                {t("Height")}
                 <input type="number" min={320} max={7680} value={customHeight} onChange={(event) => setCustomHeight(Number(event.target.value) || 1080)} />
               </label>
             </div>
@@ -606,23 +609,23 @@ export default function VideoMakerStartPage() {
           <div className={styles.actionRow}>
             <button className={styles.primaryAction} type="button" onClick={startNewProject}>
               <Plus size={20} />
-              New project
+              {t("New project")}
             </button>
             <button className={styles.secondaryAction} type="button" onClick={openProjectFromDialog} disabled={isOpening}>
               <FolderOpen size={20} />
-              Open .pixores-video
+              {t("Open .pixores-video")}
             </button>
             <button className={styles.editorAction} type="button" onClick={goToEditor}>
-              Enter editor
+              {t("Enter editor")}
               <ArrowRight size={18} />
             </button>
           </div>
 
-          <section className={styles.toolsSection} aria-label="Pixores creative tools">
+          <section className={styles.toolsSection} aria-label={t("Pixores creative tools")}>
             <div className={styles.panelHeader}>
               <div>
-                <span>Creative launchpad</span>
-                <h2>What do you want to make?</h2>
+                <span>{t("Creative launchpad")}</span>
+                <h2>{t("What do you want to make?")}</h2>
               </div>
               <Sparkles size={22} />
             </div>
@@ -630,40 +633,40 @@ export default function VideoMakerStartPage() {
               <button type="button" className={`${styles.toolCard} ${styles.featuredTool}`} onClick={() => launchEditorTool("smart-clips")}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.smartClips} alt="" fill sizes="360px" /><span className={styles.toolIcon}><Scissors size={23} /></span></span>
                 <strong>Smart Clips</strong>
-                <small>Create Reels, Shorts, and TikToks automatically.</small>
-                <em>New</em>
+                <small>{t("Create Reels, Shorts, and TikToks automatically.")}</small>
+                <em>{t("New")}</em>
               </button>
               <button type="button" className={styles.toolCard} onClick={() => launchEditorTool("video-editor")}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.videoEditor} alt="" fill sizes="360px" /><span className={styles.toolIcon}><FileVideo size={23} /></span></span>
-                <strong>Video Editor</strong>
-                <small>Timeline editing, effects, titles, and local export.</small>
+                <strong>{t("Video Editor")}</strong>
+                <small>{t("Timeline editing, effects, titles, and local export.")}</small>
               </button>
               <button type="button" className={styles.toolCard} onClick={() => launchEditorTool("social-resizer")}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.socialResizer} alt="" fill sizes="360px" /><span className={styles.toolIcon}><Monitor size={23} /></span></span>
-                <strong>Social Resizer</strong>
-                <small>Adapt a project to vertical and social formats.</small>
+                <strong>{t("Social Resizer")}</strong>
+                <small>{t("Adapt a project to vertical and social formats.")}</small>
               </button>
               <button type="button" className={styles.toolCard} onClick={() => void openWebsiteTool("/remove-background")}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.backgroundRemover} alt="" fill sizes="360px" /><span className={styles.toolIcon}><ImagePlus size={23} /></span></span>
-                <strong>Background Remover</strong>
-                <small>Remove image backgrounds with Pixores AI.</small>
+                <strong>{t("Background Remover")}</strong>
+                <small>{t("Remove image backgrounds with Pixores AI.")}</small>
               </button>
               <button type="button" className={styles.toolCard} onClick={() => void openWebsiteTool("/youtube-thumbnail-maker")}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.thumbnailMaker} alt="" fill sizes="360px" /><span className={styles.toolIcon}><Type size={23} /></span></span>
-                <strong>Thumbnail Maker</strong>
-                <small>Create branded thumbnails and social graphics.</small>
+                <strong>{t("Thumbnail Maker")}</strong>
+                <small>{t("Create branded thumbnails and social graphics.")}</small>
               </button>
               <button type="button" className={styles.toolCard} onClick={openAudioStudio}>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.audioStudio} alt="" fill sizes="360px" /><span className={styles.toolIcon}><AudioLines size={23} /></span></span>
-                <strong>Audio Studio</strong>
-                <small>Convert audio formats and download authorized links.</small>
-                <em>New</em>
+                <strong>{t("Audio Studio")}</strong>
+                <small>{t("Convert audio formats and download authorized links.")}</small>
+                <em>{t("New")}</em>
               </button>
               <button type="button" className={styles.toolCard} disabled>
                 <span className={styles.toolThumbnail}><Image src={toolPreviewImages.autoCaptions} alt="" fill sizes="360px" /><span className={styles.toolIcon}><Sparkles size={23} /></span></span>
-                <strong>Auto Captions</strong>
-                <small>Automatic captions and animated subtitles.</small>
-                <em>Coming soon</em>
+                <strong>{t("Auto Captions")}</strong>
+                <small>{t("Automatic captions and animated subtitles.")}</small>
+                <em>{t("Coming soon")}</em>
               </button>
             </div>
           </section>
@@ -672,8 +675,8 @@ export default function VideoMakerStartPage() {
           <section className={styles.accountPanel} aria-label="Account and license">
             <div className={styles.panelHeader}>
               <div>
-                <span>Account</span>
-                <h2>License status</h2>
+                <span>{t("Account")}</span>
+                <h2>{t("License status")}</h2>
               </div>
               <UserCircle size={22} />
             </div>
@@ -698,7 +701,7 @@ export default function VideoMakerStartPage() {
 
             <div className={styles.licenseGrid}>
               <label>
-                Email
+                {t("Email")}
                 <input
                   type="email"
                   value={accountEmail}
@@ -707,7 +710,7 @@ export default function VideoMakerStartPage() {
                 />
               </label>
               <label>
-                License key
+                {t("License key")}
                 <input
                   value={licenseKey}
                   placeholder="PIXORES-PRO-..."
@@ -719,11 +722,11 @@ export default function VideoMakerStartPage() {
             <div className={styles.accountActions}>
               <button type="button" className={styles.secondaryAction} onClick={saveManualLicense} disabled={isSavingLicense}>
                 <KeyRound size={18} />
-                Save license
+                {t("Save license")}
               </button>
               <button type="button" className={styles.editorAction} onClick={clearManualLicense} disabled={isSavingLicense}>
                 <LogOut size={18} />
-                Clear
+                {t("Clear")}
               </button>
             </div>
           </section>
@@ -731,8 +734,8 @@ export default function VideoMakerStartPage() {
           <section className={styles.updatePanel} aria-label="Desktop updates">
             <div className={styles.panelHeader}>
               <div>
-                <span>Updates</span>
-                <h2>Desktop auto-update</h2>
+                <span>{t("Updates")}</span>
+                <h2>{t("Desktop auto-update")}</h2>
               </div>
               <RefreshCw size={22} />
             </div>
@@ -748,15 +751,15 @@ export default function VideoMakerStartPage() {
             <div className={styles.accountActions}>
               <button type="button" className={styles.secondaryAction} onClick={() => void runUpdateAction("check")} disabled={isUpdating}>
                 <RefreshCw size={18} />
-                Check for updates
+                {t("Check for updates")}
               </button>
               <button type="button" className={styles.secondaryAction} onClick={() => void runUpdateAction("download")} disabled={isUpdating}>
                 <DownloadCloud size={18} />
-                Download update
+                {t("Download update")}
               </button>
               <button type="button" className={styles.editorAction} onClick={() => void runUpdateAction("install")} disabled={isUpdating}>
                 <RotateCcw size={18} />
-                Restart to install
+                {t("Restart to install")}
               </button>
             </div>
           </section>
@@ -766,8 +769,8 @@ export default function VideoMakerStartPage() {
         <aside className={styles.sidePanel}>
           <div className={styles.panelHeader}>
             <div>
-              <span>Projects</span>
-              <h2>Recent</h2>
+              <span>{t("Projects")}</span>
+              <h2>{t("Recent")}</h2>
             </div>
             <Clock3 size={22} />
           </div>
@@ -782,7 +785,7 @@ export default function VideoMakerStartPage() {
                 <div className={styles.recentInfo}>
                   {editingProjectPath === project.filePath ? (
                     <label className={styles.renameField}>
-                      <span>Project name</span>
+                      <span>{t("Project name")}</span>
                       <input
                         value={editingProjectTitle}
                         onChange={(event) => setEditingProjectTitle(event.target.value)}
@@ -829,7 +832,7 @@ export default function VideoMakerStartPage() {
                   ) : (
                     <>
                       <button type="button" className={styles.openAction} onClick={() => openRecentProject(project)} disabled={isOpening}>
-                        Open
+                        {t("Open")}
                       </button>
                       <button type="button" className={styles.iconAction} aria-label="Rename project" onClick={() => beginRenameProject(project)}>
                         <Pencil size={16} />
@@ -847,7 +850,7 @@ export default function VideoMakerStartPage() {
             )) : (
               <div className={styles.emptyRecent}>
                 <FolderOpen size={24} />
-                <span>No recent projects yet</span>
+                <span>{t("No recent projects yet")}</span>
               </div>
             )}
           </div>
@@ -856,7 +859,7 @@ export default function VideoMakerStartPage() {
             <div className={styles.settingsPanel}>
               <div>
                 <SlidersHorizontal size={18} />
-                <strong>Desktop runtime</strong>
+                <strong>{t("Desktop runtime")}</strong>
               </div>
               <p>{desktopMode ? "Electron bridge ready. Local render and project packages are available." : "Open the desktop app to enable local project packages and local render."}</p>
             </div>
@@ -864,7 +867,7 @@ export default function VideoMakerStartPage() {
         </aside>
       </section>
 
-      <div className={styles.statusBar}>{status}</div>
+      <div className={styles.statusBar}>{t(status)}</div>
     </div>
     </DesktopAuthGate>
   );

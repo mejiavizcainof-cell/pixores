@@ -207,7 +207,7 @@ export function createDesktopAssetHandlers({ app, dialog, state }) {
     return state.assetsRoot;
   }
 
-  async function copyAssetToProject(payload) {
+  async function copyAssetToProject(payload, { requireDurableCopy = false } = {}) {
     const sourcePath = typeof payload?.sourcePath === "string" && path.isAbsolute(payload.sourcePath)
       ? path.normalize(payload.sourcePath)
       : "";
@@ -235,7 +235,11 @@ export function createDesktopAssetHandlers({ app, dialog, state }) {
       } catch {
         // Cross-volume/removable media cannot be hard-linked. Reference the
         // original native file instead of copying gigabytes through memory.
-        persistentPath = sourcePath;
+        if (requireDurableCopy) {
+          await fs.copyFile(sourcePath, destinationPath);
+        } else {
+          persistentPath = sourcePath;
+        }
       }
     } else {
       const bytes = payload.bytes instanceof ArrayBuffer

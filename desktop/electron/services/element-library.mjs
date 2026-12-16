@@ -57,7 +57,17 @@ export function createElementLibraryHandlers({ app }) {
       const paths = await ensureLibrary(payload.userKey);
       const existingItems = await readManifest(paths.manifest);
       const requestedItem = cloneJson(payload.item || {});
-      const id = String(requestedItem.id || crypto.randomUUID());
+      const isOutro = requestedItem.collection === "outro";
+      const id = isOutro ? crypto.randomUUID() : String(requestedItem.id || crypto.randomUUID());
+      if (isOutro && (
+        requestedItem.layer?.mediaKind !== "video"
+        || !Array.isArray(requestedItem.assets)
+        || requestedItem.assets.length !== 1
+        || requestedItem.assets[0]?.kind !== "video"
+        || requestedItem.assets[0]?.id !== requestedItem.layer?.assetKey
+      )) {
+        throw new Error("An outro must have one prepared video asset.");
+      }
       const now = new Date().toISOString();
       const storedAssets = [];
 
@@ -70,7 +80,8 @@ export function createElementLibraryHandlers({ app }) {
           if (path.normalize(sourcePath) !== path.normalize(destination)) await fs.copyFile(sourcePath, destination);
           storedAsset.url = mediaUrlFromPath(destination);
           storedAsset.persistentUrl = storedAsset.url;
-        } catch {
+        } catch (error) {
+          if (isOutro) throw new Error("The outro video could not be copied into My Library.", { cause: error });
           // Packaged and web-served assets already have durable URLs. Keep them
           // unchanged when they are not native Pixores media URLs.
         }
@@ -88,6 +99,27 @@ export function createElementLibraryHandlers({ app }) {
       const items = [item, ...existingItems.filter((entry) => entry.id !== id)];
       await writeManifest(paths.manifest, items);
       return { ok: true, item, items };
+    },
+
+    async copyOutro(payload = {}, copyAssetToProject) {
+      const paths = await ensureLibrary(payload.userKey);
+      const item = (await readManifest(paths.manifest)).find((entry) =>
+        entry.id === payload.id && entry.collection === "outro"
+      );
+      const asset = item?.assets?.find((entry) => entry.kind === "video" && entry.id === item.layer?.assetKey);
+      if (!asset) throw new Error("The outro is no longer in My Library.");
+      const sourcePath = mediaPathFromUrl(asset.persistentUrl || asset.url);
+      if (path.dirname(sourcePath) !== paths.assets || !path.basename(sourcePath).startsWith(`${item.id}-`)) {
+        throw new Error("The outro video is not stored in My Library.");
+      }
+      // A project must not depend on the original upload or a deletable template.
+      return copyAssetToProject({
+        sourcePath,
+        name: `outro-${crypto.randomUUID()}${safeExtension(sourcePath)}`,
+        mimeType: asset.metadata?.mimeType || "video/mp4",
+        kind: "video",
+        title: payload.title,
+      });
     },
 
     async remove(payload = {}) {

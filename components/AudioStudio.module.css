@@ -43,7 +43,7 @@
 .primaryButton:disabled, .secondaryButton:disabled { cursor: default; filter: grayscale(.45); opacity: .5; }
 .urlField { margin-top: 19px; }
 .urlField small { color: #72859d; font-weight: 650; }
-.urlComposer { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.urlComposer { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; }
 .urlComposer input { min-width: 0; min-height: 44px; padding: 0 13px; font: inherit; font-size: 11px; }
 .urlComposer button { min-height: 44px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #31506a; border-radius: 10px; background: #13263b; color: #cde2f2; font: inherit; font-size: 10px; font-weight: 900; cursor: pointer; }
 .urlComposer button:first-of-type { border-color: rgba(45, 216, 207, .45); color: #4be1da; background: rgba(28, 126, 128, .17); }
@@ -108,4 +108,4 @@
 .spin { animation: spin 850ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 1040px) { .workspace { grid-template-columns: 1fr; } .queuePanel { position: static; } .jobList { max-height: 620px; } }
-@media (max-width: 720px) { .shell { padding: 14px; } .hero { grid-template-columns: 1fr; padding: 20px; } .hero > p { margin-left: 0; } .heroAside { grid-column: 1; grid-row: auto; justify-items: start; margin-top: 9px; } .heroStats { justify-content: flex-start; } .panelBody { padding: 20px; } .settingsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .urlComposer { grid-template-columns: 1fr 1fr; } .urlComposer input { grid-column: 1 / -1; } .rangeField { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .shell { padding: 14px; } .hero { grid-template-columns: 1fr; padding: 20px; } .hero > p { margin-left: 0; } .heroAside { grid-column: 1; grid-row: auto; justify-items: start; margin-top: 9px; } .heroStats { justify-content: flex-start; } .panelBody { padding: 20px; } .settingsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .urlComposer { grid-template-columns: repeat(3, minmax(0, 1fr)); } .urlComposer input { grid-column: 1 / -1; } .rangeField { grid-template-columns: 1fr; } }
