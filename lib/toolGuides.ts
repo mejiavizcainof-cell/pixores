@@ -135,15 +135,15 @@ export const toolGuides = {
   },
   "jpg-to-pdf": {
     summary: [
-      "This tool places one oriented JPG onto a PDF page sized to the image. It is useful when a form, archive, or recipient requires a PDF wrapper for a single photograph or scan.",
+      "This tool puts each JPG on its own page in one PDF. Use the page-order controls to arrange photos or scans before downloading.",
       "The output is an image-based PDF, not searchable text. Use optical character recognition or a document-specific workflow when you need editable or searchable text.",
     ],
-    facts: [{ label: "Input", value: "One JPG image" }, { label: "Output", value: "One-page PDF" }, { label: "Page size", value: "Matches image dimensions" }, { label: "Image encoding", value: "Oriented JPG at quality 95" }],
-    steps: ["Choose the clearest original scan or photo.", "Correct crop and rotation before conversion.", "Convert and open the PDF in a separate viewer.", "Confirm page orientation and that no edge was cut off.", "Use a document workflow if multiple pages or searchable text are required."],
+    facts: [{ label: "Input", value: "Up to 10 JPG images, 4 MB combined, 25 megapixels per image" }, { label: "Output", value: "One PDF, one page per JPG" }, { label: "Page size", value: "Matches image dimensions" }, { label: "Image encoding", value: "Oriented JPG at quality 95" }],
+    steps: ["Choose the clearest original scan or photo.", "Correct crop and rotation before conversion.", "Convert and open the PDF in a separate viewer.", "Confirm page orientation and that no edge was cut off.", "Check the final page order. Use OCR separately if you need searchable text."],
     bestFor: ["A form that requires PDF", "A one-page visual handout", "Packaging one scan for sharing", "Preserving image proportions on a PDF page"],
-    watchFor: ["The text inside the photo remains pixels.", "This route creates one page from one image.", "Private documents require careful handling and storage."],
-    privacy: "The JPG is uploaded to the Pixores conversion endpoint and returned inside a generated PDF. Do not upload identity, medical, legal, or financial documents unless this processing is appropriate for you.",
-    faq: [{ question: "Will text become selectable?", answer: "No. The image is embedded on the PDF page; OCR is not performed." }, { question: "Can I combine several JPG files?", answer: "This focused route creates a one-page PDF. Use a multi-page document workflow for several images." }, { question: "Does the page use Letter or A4?", answer: "The generated page follows the oriented image dimensions rather than forcing it into a standard paper size." }],
+    watchFor: ["The text inside the photo remains pixels.", "Each JPG becomes a separate page.", "Private documents require careful handling and storage."],
+    privacy: "The JPG images are uploaded to the Pixores conversion endpoint and returned together inside a generated PDF. Do not upload identity, medical, legal, or financial documents unless this processing is appropriate for you.",
+    faq: [{ question: "Will text become selectable?", answer: "No. The image is embedded on the PDF page; OCR is not performed." }, { question: "Can I combine several JPG files?", answer: "Yes. Select up to 10 JPG images, up to 4 MB combined and 25 megapixels per image, and arrange their page order." }, { question: "Does the page use Letter or A4?", answer: "The generated page follows the oriented image dimensions rather than forcing it into a standard paper size." }],
     related: [{ href: "/document-converter", label: "Document conversion options" }, { href: "/crop-image", label: "Crop the scan before conversion" }],
   },
   "compress-image": {

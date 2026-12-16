@@ -2,6 +2,28 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import JSZip from "jszip";
 
+// An ICO directory can contain complete PNG images. The sizes and offsets
+// belong in the directory, not in the PNG headers alone.
+function makeFaviconIco(images: readonly { size: number; png: Buffer }[]) {
+  const header = Buffer.alloc(6 + images.length * 16);
+  header.writeUInt16LE(1, 2); // ICO, not CUR
+  header.writeUInt16LE(images.length, 4);
+
+  let offset = header.length;
+  images.forEach(({ size, png }, index) => {
+    const entry = 6 + index * 16;
+    header[entry] = size;
+    header[entry + 1] = size;
+    header.writeUInt16LE(1, entry + 4);
+    header.writeUInt16LE(32, entry + 6);
+    header.writeUInt32LE(png.length, entry + 8);
+    header.writeUInt32LE(offset, entry + 12);
+    offset += png.length;
+  });
+
+  return Buffer.concat([header, ...images.map(({ png }) => png)]);
+}
+
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -22,12 +44,16 @@ export async function POST(request: NextRequest) {
     const favicon16 = await image
       .clone()
       .resize(16, 16)
+      .toColourspace("srgb")
+      .ensureAlpha()
       .png()
       .toBuffer();
 
     const favicon32 = await image
       .clone()
       .resize(32, 32)
+      .toColourspace("srgb")
+      .ensureAlpha()
       .png()
       .toBuffer();
 
@@ -49,11 +75,10 @@ export async function POST(request: NextRequest) {
       .png()
       .toBuffer();
 
-    const faviconIco = await image
-      .clone()
-      .resize(32, 32)
-      .png()
-      .toBuffer();
+    const faviconIco = makeFaviconIco([
+      { size: 16, png: favicon16 },
+      { size: 32, png: favicon32 },
+    ]);
 
     const manifest = {
       name: "Pixores",
