@@ -330,6 +330,10 @@ function registerIpcHandlers() {
   ipcMain.handle(PIXORES_DESKTOP_CHANNELS.elementLibraryList, (_event, userKey) => elementLibraryHandlers.list(userKey));
   ipcMain.handle(PIXORES_DESKTOP_CHANNELS.elementLibrarySave, (_event, payload) => elementLibraryHandlers.save(payload));
   ipcMain.handle(PIXORES_DESKTOP_CHANNELS.elementLibraryRemove, (_event, payload) => elementLibraryHandlers.remove(payload));
+  ipcMain.handle(PIXORES_DESKTOP_CHANNELS.elementLibraryCopyOutro, (event, payload) => {
+    assertMainWindowSender(event);
+    return elementLibraryHandlers.copyOutro(payload, (asset) => assetHandlers.copyAssetToProject(asset, { requireDurableCopy: true }));
+  });
   ipcMain.handle(PIXORES_DESKTOP_CHANNELS.downloadsListRecentImages, (_event, payload) => downloadImageWatcher.listRecent(payload));
   const sendAudioStudioProgress = (event) => (progress) => {
     if (!event.sender.isDestroyed()) event.sender.send(PIXORES_DESKTOP_CHANNELS.audioStudioProgress, progress);

@@ -142,6 +142,7 @@ export type PixoresDesktopBridge = {
   listElementLibrary?: (userKey: string) => Promise<{ ok: true; items: unknown[] }>;
   saveElementLibraryItem?: (payload: { userKey: string; item: unknown }) => Promise<{ ok: true; item: unknown; items: unknown[] }>;
   removeElementLibraryItem?: (payload: { userKey: string; id: string }) => Promise<{ ok: true; items: unknown[] }>;
+  copyLibraryOutroToProject?: (payload: { userKey: string; id: string; title: string }) => Promise<AssetImportResult>;
   listRecentDownloadedImages?: (payload: { since: number }) => Promise<{
     ok: true;
     scannedAt: number;

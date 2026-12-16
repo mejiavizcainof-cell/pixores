@@ -1,5 +1,7 @@
 "use client";
 
+import { useDesktopLocale } from "@/src/desktop-i18n";
+
 import { ChangeEvent, DragEvent as ReactDragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import Link from "next/link";
@@ -619,7 +621,7 @@ type ImportedAsset = {
   origin?: "local" | "chatgpt";
 };
 
-type PersonalLibraryCollection = "general" | "chatgpt";
+type PersonalLibraryCollection = "general" | "chatgpt" | "outro";
 
 type PersonalLibraryAsset = {
   id: string;
@@ -2893,6 +2895,7 @@ function ClipWaveform({
 }
 
 export default function VideoMaker() {
+  const { t } = useDesktopLocale();
   const { userEmail } = useDesktopAuth();
   const adapters = useMemo(() => getVideoMakerAdapters(), []);
   const personalLibraryUserKey = userEmail.trim().toLowerCase() || "local-user";
@@ -2983,6 +2986,8 @@ export default function VideoMaker() {
   const [activeElementTab, setActiveElementTab] = useState<ElementPanelTab>("my-library");
   const [personalLibraryItems, setPersonalLibraryItems] = useState<PersonalLibraryItem[]>([]);
   const [personalLibraryCollection, setPersonalLibraryCollection] = useState<"all" | PersonalLibraryCollection>("all");
+  const outroCopyInFlight = useRef(false);
+  const [isAddingOutro, setIsAddingOutro] = useState(false);
   const [personalLibraryStatus, setPersonalLibraryStatus] = useState<"loading" | "ready" | "saving" | "error">("loading");
   const [customGradientColor1, setCustomGradientColor1] = useState("#2563EB");
   const [customGradientColor2, setCustomGradientColor2] = useState("#EC4899");
@@ -3018,7 +3023,6 @@ export default function VideoMaker() {
   const [status, setStatus] = useState("Ready");
   const [isPreparingServerRender, setIsPreparingServerRender] = useState(false);
   const [serverRenderId, setServerRenderId] = useState("");
-  const [serverRenderProgress, setServerRenderProgress] = useState(0);
   const [projectTitle, setProjectTitle] = useState("Untitled video");
   const [projectLifecycleReady, setProjectLifecycleReady] = useState(false);
   const [savedProjectFingerprint, setSavedProjectFingerprint] = useState("");
@@ -3255,7 +3259,7 @@ export default function VideoMaker() {
   }, [importKindFilter, importSearch, imports]);
   const filteredPersonalLibraryItems = useMemo(() => personalLibraryItems.filter((item) => (
     personalLibraryCollection === "all"
-    || (personalLibraryCollection === "general" ? (item.collection || "general") === "general" : item.collection === "chatgpt")
+    || (item.collection || "general") === personalLibraryCollection
   )), [personalLibraryCollection, personalLibraryItems]);
   const filteredFontGroups = useMemo(() => {
     const query = fontSearch.trim().toLowerCase();
@@ -4920,27 +4924,8 @@ export default function VideoMaker() {
         const renderedFrames = Math.max(0, payload.renderedFrames ?? 0);
         const totalFrames = Math.max(0, payload.totalFrames ?? 0);
         const renderFps = Math.max(0, payload.renderFps ?? 0);
-        const isFrameStage = status === "rendering" || status === "encoding";
-        const frameProgress = totalFrames > 0 ? (renderedFrames / totalFrames) * 100 : 0;
-        const reportedProgress = Math.max(0, Math.min(1, payload.progress || 0)) * 100;
-        const stageProgressFloor = status === "queued"
-          ? 1
-          : status === "analyzing"
-            ? 2
-            : status === "bundling"
-              ? 5
-              : status === "preparing"
-                ? 8
-                : 0;
-        const progress = status === "completed"
-          ? 100
-          : status === "muxing" || status === "finalizing"
-            ? 99
-            : isFrameStage
-              ? Math.min(99, Math.max(reportedProgress, frameProgress))
-              : status === "failed" || status === "cancelled"
-                ? Math.min(99, Math.max(frameProgress, reportedProgress))
-                : Math.min(98, Math.max(stageProgressFloor, reportedProgress));
+        const isFrameStage = status === "rendering";
+        const progress = getMeasuredExportPercent(status, renderedFrames, totalFrames) ?? 0;
         const now = performance.now();
         const elapsedSeconds = renderProgress.startedAt ? (now - renderProgress.startedAt) / 1000 : 0;
         const remainingFrames = Math.max(0, totalFrames - renderedFrames);
@@ -4949,7 +4934,6 @@ export default function VideoMaker() {
           : status === "completed"
             ? 0
             : null;
-        setServerRenderProgress(Math.round(progress));
         setRenderProgress((current) => ({
           ...current,
           open: true,
@@ -6258,7 +6242,6 @@ export default function VideoMaker() {
     // marking this new export as already completed.
     setIsPreparingServerRender(false);
     setServerRenderId("");
-    setServerRenderProgress(0);
     let project: PixoresVideoProject;
     try {
       project = await prepareProjectMediaForRender();
@@ -6330,7 +6313,6 @@ export default function VideoMaker() {
       if (!payload.renderId) throw new Error("Render adapter did not return a renderId");
 
       setServerRenderId(payload.renderId);
-      setServerRenderProgress(Math.round(Math.max(0, Math.min(1, payload.progress || 0)) * 100));
       setRenderProgress((current) => ({
         ...current,
         renderId: payload.renderId,
@@ -8432,6 +8414,21 @@ export default function VideoMaker() {
       return;
     }
     const assets = getPersonalLibraryAssets(layer);
+    if (options.collection === "outro") {
+      if (!adapters.isDesktop || !getPixoresDesktopBridge()?.copyLibraryOutroToProject) {
+        setStatus(t("Saving outro templates requires the current Windows app."));
+        return;
+      }
+      if (layer.mediaKind !== "video" || !layer.assetKey || assets.length !== 1
+        || !/^(pixores-media:|file:)/.test(assets[0].url)) {
+        setStatus(t("Choose a video that has finished importing to save it as an outro."));
+        return;
+      }
+      if (layer.audioDetached) {
+        setStatus(t("This clip has separate audio. Export the finished outro, then import that MP4 as a template."));
+        return;
+      }
+    }
     if (assets.some((asset) => asset.url.startsWith("blob:"))) {
       setStatus("Wait until the selected media finishes saving before adding it to My Library");
       return;
@@ -8473,8 +8470,11 @@ export default function VideoMaker() {
       if (options.navigate !== false) {
         setActiveElementTab("my-library");
         setPersonalLibraryCollection(options.collection || "general");
+        if (options.collection === "outro") openToolPanel("elements");
       }
-      if (!options.silent) setStatus(`${item.name} saved to My Library`);
+      if (!options.silent) setStatus(options.collection === "outro"
+        ? t("Outro saved to My Library.")
+        : `${item.name} saved to My Library`);
     } catch (error) {
       setPersonalLibraryStatus("error");
       setStatus(`My Library could not save the element: ${error instanceof Error ? error.message : "Unknown error"}`);
@@ -8505,9 +8505,16 @@ export default function VideoMaker() {
     await saveSelectedToPersonalLibrary(layer, { collection: "chatgpt", navigate: false, silent: true });
   }
 
-  function saveImportedAssetToPersonalLibrary(item: ImportedAsset) {
-    const box = getInitialMediaBox(mediaAssetsRef.current.get(item.id));
-    const duration = item.kind === "image" ? 5 : Math.max(0.2, item.duration || 5);
+  function saveImportedAssetToPersonalLibrary(item: ImportedAsset, collection: PersonalLibraryCollection = "general") {
+    const isOutro = collection === "outro";
+    const asset = mediaAssetsRef.current.get(item.id);
+    const videoDuration = item.metadata?.duration || asset?.metadata?.duration || item.duration || asset?.duration;
+    if (isOutro && (item.kind !== "video" || !Number.isFinite(videoDuration) || !(Number(videoDuration) > 0))) {
+      setStatus(t("Choose a video that has finished importing to save it as an outro."));
+      return;
+    }
+    const box = isOutro ? { x: 0, y: 0, width: 100, height: 100 } : getInitialMediaBox(asset);
+    const duration = isOutro ? Number(videoDuration) : item.kind === "image" ? 5 : Math.max(0.2, item.duration || 5);
     const layer: VideoLayer = {
       id: `library-import-${item.id}`,
       trackId: "",
@@ -8527,7 +8534,7 @@ export default function VideoMaker() {
       assetKey: item.id,
       objectFit: "contain",
     };
-    void saveSelectedToPersonalLibrary(layer);
+    void saveSelectedToPersonalLibrary(layer, { collection });
   }
 
   async function removePersonalLibraryItem(id: string) {
@@ -8547,14 +8554,65 @@ export default function VideoMaker() {
     }
   }
 
-  function addPersonalLibraryItem(item: PersonalLibraryItem) {
+  function isStudioRenderActive() {
+    return !["idle", "completed", "cancelled", "failed"].includes(renderProgress.status);
+  }
+
+  async function appendLibraryOutro(item: PersonalLibraryItem) {
+    const bridge = getPixoresDesktopBridge();
+    if (!bridge?.copyLibraryOutroToProject || outroCopyInFlight.current || isRecording || isStudioRenderActive()) return;
+    outroCopyInFlight.current = true;
+    setIsAddingOutro(true);
+    setStatus(t("Preparing outro…"));
+    const timelineBeforeCopy = layersRef.current;
+    try {
+      const copied = await bridge.copyLibraryOutroToProject({ userKey: personalLibraryUserKey, id: item.id, title: projectTitle });
+      if (layersRef.current !== timelineBeforeCopy) {
+        setStatus(t("The timeline changed. Select the outro again to append it."));
+        return;
+      }
+      addPersonalLibraryItem({
+        ...item,
+        assets: item.assets.map((asset) => ({
+          ...asset,
+          url: copied.previewUrl || copied.assetUrl,
+          persistentUrl: copied.assetUrl,
+          size: copied.size,
+          metadata: copied.metadata || asset.metadata,
+        })),
+      }, true);
+    } catch {
+      setStatus(t("Could not add the outro. Check that its video is still in My Library."));
+    } finally {
+      outroCopyInFlight.current = false;
+      setIsAddingOutro(false);
+    }
+  }
+
+  function appendVideoLayer(layer: VideoLayer) {
+    stopPlayback();
+    const start = calculateProjectDuration(layersRef.current);
+    const id = crypto.randomUUID();
+    insertLayerAfterSelection({
+      ...layer,
+      trackId: `video-end-${id}`,
+      trackName: layer.name,
+      start,
+      locked: false,
+      trackMuted: false,
+    });
+    setCurrentTime(start);
+    setStatus(t("Video added at the end of the timeline."));
+  }
+
+  function addPersonalLibraryItem(item: PersonalLibraryItem, appendAtEnd = false) {
     const stamp = Date.now();
     const assetIdMap = new Map<string, string>();
     const restoredImports: ImportedAsset[] = [];
 
     item.assets.forEach((asset, index) => {
       const assetId = `my-library-media-${stamp}-${index}`;
-      const url = createDesktopMediaUrl(asset.persistentUrl || asset.url);
+      const url = createDesktopMediaUrl(appendAtEnd ? asset.url : asset.persistentUrl || asset.url);
       assetIdMap.set(asset.id, assetId);
       if (asset.kind === "image") {
         const image = new Image();
@@ -8568,6 +8626,7 @@ export default function VideoMaker() {
         if (element instanceof HTMLVideoElement) {
           element.muted = true;
           element.playsInline = true;
+          element.onloadeddata = () => setMediaLoadTick((value) => value + 1);
           mediaAssetsRef.current.set(assetId, { kind: "video", video: element, url, persistentUrl: asset.persistentUrl || asset.url, duration: asset.duration, metadata: asset.metadata });
         } else {
           mediaAssetsRef.current.set(assetId, { kind: "audio", audio: element, url, persistentUrl: asset.persistentUrl || asset.url, duration: asset.duration, metadata: asset.metadata });
@@ -8579,7 +8638,7 @@ export default function VideoMaker() {
     if (restoredImports.length) setImports((current) => [...restoredImports, ...current]);
 
     const sourceLayer = JSON.parse(JSON.stringify(item.layer)) as VideoLayer;
-    const duration = Math.max(0.2, sourceLayer.duration || 5);
+    const duration = appendAtEnd ? sourceLayer.duration : Math.max(0.2, sourceLayer.duration || 5);
     const placement = getClipInsertPosition(duration, sourceLayer.type === "audio" ? "audio" : "visual");
     const sourceLogoId = sourceLayer.lowerThird?.content.logoSourceId;
     const nextLayer: VideoLayer = {
@@ -8604,8 +8663,13 @@ export default function VideoMaker() {
       groupId: undefined,
       linkedVideoLayerId: undefined,
     };
-    insertLayerAfterSelection(nextLayer);
-    setStatus(`${item.name} added from My Library`);
+    if (appendAtEnd) {
+      appendVideoLayer(nextLayer);
+      setStatus(t("Outro added at the end of the timeline."));
+    } else {
+      insertLayerAfterSelection(nextLayer);
+      setStatus(`${item.name} added from My Library`);
+    }
   }
 
   function createMediaLayerFromAsset(asset: { name: string; src: string }) {
@@ -9455,10 +9519,29 @@ export default function VideoMaker() {
     return uploadTask;
   }
 
-  function addImportToTrack(item: ImportedAsset, options: { skipMatchPrompt?: boolean } = {}) {
+  function addImportToTrack(item: ImportedAsset, options: { skipMatchPrompt?: boolean; appendAtEnd?: boolean } = {}) {
     const asset = mediaAssetsRef.current.get(item.id);
     if (!asset) {
       setStatus("Import is no longer available");
+      return;
+    }
+
+    if (options.appendAtEnd) {
+      const duration = item.metadata?.duration || asset.metadata?.duration || item.duration || asset.duration;
+      if (item.kind !== "video" || item.uploadStatus !== "ready" || !Number.isFinite(duration) || !(Number(duration) > 0)) {
+        setStatus(t("Wait until the video finishes importing."));
+        return;
+      }
+      const seconds = Number(duration);
+      const name = item.name.replace(/\.[^.]+$/, "") || t("Video");
+      appendVideoLayer({
+        id: `append-${crypto.randomUUID()}`, trackId: "", type: "media", name,
+        start: 0, duration: seconds, visible: true, locked: false, opacity: 1,
+        x: 0, y: 0, width: 100, height: 100,
+        src: asset.persistentUrl || asset.url, mediaKind: "video", assetKey: item.id,
+        sourceStart: 0, trimStart: 0, sourceEnd: seconds, trimEnd: seconds, sourceDuration: seconds,
+        objectFit: "contain", audioDetached: false, volume: 1,
+      });
       return;
     }
 
@@ -10960,7 +11043,7 @@ export default function VideoMaker() {
   }
 
   async function cancelActiveRender() {
-    const shouldCancel = window.confirm("Cancel the current export?");
+    const shouldCancel = window.confirm(t("Cancel the current export?"));
     if (!shouldCancel) return;
 
     if (isRecording) {
@@ -12524,10 +12607,10 @@ export default function VideoMaker() {
           <button type="button" className={styles.railButton} onClick={toggleToolPanel} aria-label={isSidebarOpen ? "Collapse menu" : "Open menu"}>
             {isSidebarOpen ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
           </button>
-          <button type="button" className={`${styles.railButton} ${activePanel === "imports" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("imports")} aria-label="Imports"><ImagePlus size={19} /><span>Media</span></button>
+          <button type="button" className={`${styles.railButton} ${activePanel === "imports" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("imports")} aria-label={t("Imports")}><ImagePlus size={19} /><span>{t("Media")}</span></button>
           <button type="button" className={`${styles.railButton} ${activePanel === "elements" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("elements")} aria-label="Elements"><Shapes size={19} /><span>Assets</span></button>
-          <button type="button" className={`${styles.railButton} ${activePanel === "text" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("text")} aria-label="Text"><Type size={19} /><span>Text</span></button>
-          <button type="button" className={`${styles.railButton} ${activePanel === "audio" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("audio")} aria-label="Audio"><Music size={19} /><span>Audio</span></button>
+          <button type="button" className={`${styles.railButton} ${activePanel === "text" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("text")} aria-label={t("Text")}><Type size={19} /><span>{t("Text")}</span></button>
+          <button type="button" className={`${styles.railButton} ${activePanel === "audio" && (isSidebarOpen || isMobilePanelOpen) ? styles.activeRailButton : ""}`} onClick={() => openToolPanel("audio")} aria-label={t("Audio")}><Music size={19} /><span>{t("Audio")}</span></button>
         </aside>
 
         <aside className={`${styles.sidePanel} ${isSidebarOpen ? "" : styles.sidePanelClosed} ${isMobilePanelOpen ? styles.mobilePanelOpen : ""}`} aria-label="Video maker options">
@@ -12541,7 +12624,7 @@ export default function VideoMaker() {
               onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
               onDrop={(event) => void importDroppedImages(event)}
             >
-              <div className={styles.panelTitle}><ImagePlus size={17} /> Imports</div>
+              <div className={styles.panelTitle}><ImagePlus size={17} /> {t("Imports")}</div>
               <label className={styles.importDrop}>
                 <span className={styles.importDropContent}>
                   <span className={styles.importDropIcon}><ImagePlus size={22} /></span>
@@ -12747,18 +12830,28 @@ export default function VideoMaker() {
                     </button>
                   </div>
                   <div className={styles.mediaPreviewActions}>
-                    <button type="button" onClick={() => addImportToTrack(selectedImport)}><Plus size={14} /> Add to Timeline</button>
+                    <button type="button" onClick={() => addImportToTrack(selectedImport)}><Plus size={14} /> {t("Add to Timeline")}</button>
+                    {adapters.isDesktop && selectedImport.kind === "video" && (
+                      <>
+                        <button type="button" onClick={() => addImportToTrack(selectedImport, { appendAtEnd: true })} disabled={selectedImport.uploadStatus !== "ready" || isRecording || isStudioRenderActive()}>
+                          <Plus size={14} /> {t("Append video to end")}
+                        </button>
+                        <button type="button" onClick={() => saveImportedAssetToPersonalLibrary(selectedImport, "outro")} disabled={selectedImport.uploadStatus !== "ready" || personalLibraryStatus === "saving"}>
+                          <FolderOpen size={14} /> {t("Save as outro template")}
+                        </button>
+                      </>
+                    )}
                     {selectedImport.kind === "image" && (
                       <button type="button" onClick={() => void saveImportedImageToDisk(selectedImport)}>
                         <Download size={14} /> Save image to disk
                       </button>
                     )}
                     <button type="button" onClick={() => saveImportedAssetToPersonalLibrary(selectedImport)} disabled={selectedImport.uploadStatus === "uploading"}>
-                      <FolderOpen size={14} /> Save to My Library
+                      <FolderOpen size={14} /> {t("Save to My Library")}
                     </button>
-                    <button type="button" onClick={() => replaceSelectedClipWithImport(selectedImport)} disabled={!selectedLayer || selectedLayer.locked}>Replace Selected Clip</button>
+                    <button type="button" onClick={() => replaceSelectedClipWithImport(selectedImport)} disabled={!selectedLayer || selectedLayer.locked}>{t("Replace Selected Clip")}</button>
                     {selectedImport.kind !== "audio" && (
-                      <button type="button" onClick={() => setImportAsBackground(selectedImport)}>Set as Background</button>
+                      <button type="button" onClick={() => setImportAsBackground(selectedImport)}>{t("Set as Background")}</button>
                     )}
                     <button type="button" onClick={() => deleteImport(selectedImport.id)}><Trash2 size={14} /> Delete</button>
                   </div>
@@ -12776,15 +12869,20 @@ export default function VideoMaker() {
                   className={styles.saveToLibraryButton}
                   onClick={() => void saveSelectedToPersonalLibrary()}
                   disabled={!selectedLayer || selectedLayer.type === "audio" || selectedLayer.type === "transition" || personalLibraryStatus === "saving"}
-                  title="Save the selected edited element for future projects"
+                  title={t("Save the selected edited element for future projects")}
                 >
-                  <Plus size={13} /> Save selected
+                  <Plus size={13} /> {t("Save selected")}
                 </button>
+                {adapters.isDesktop && selectedLayer?.mediaKind === "video" && !selectedLayer.audioDetached && (
+                  <button type="button" className={styles.saveToLibraryButton} onClick={() => void saveSelectedToPersonalLibrary(selectedLayer, { collection: "outro" })} disabled={personalLibraryStatus === "saving"}>
+                    <Plus size={13} /> {t("Save as outro template")}
+                  </button>
+                )}
               </div>
               <div className={styles.elementsBrowser}>
               <nav className={styles.elementTabs} aria-label="Element categories">
                 {([
-                  ["my-library", "My Library", <FolderOpen size={15} key="library" />],
+                  ["my-library", t("My Library"), <FolderOpen size={15} key="library" />],
                   ["assets", "Assets"],
                   ["video-backgrounds", "Backgrounds"],
                   ["sound-effects", "Audio FX"],
@@ -12812,23 +12910,26 @@ export default function VideoMaker() {
                 <div className={styles.personalLibrary}>
                   <div className={styles.elementsLibraryHeader}>
                     <span>
-                      <strong><FolderOpen size={15} /> My Library</strong>
-                      <small>Your reusable brand elements and edited designs</small>
+                      <strong><FolderOpen size={15} /> {t("My Library")}</strong>
+                      <small>{t("Your reusable brand elements and edited designs")}</small>
                     </span>
                     <span className={styles.libraryCount}>{filteredPersonalLibraryItems.length}</span>
                   </div>
-                  <div className={styles.libraryFolders} aria-label="My Library folders">
-                    <button type="button" className={personalLibraryCollection === "all" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("all")}><FolderOpen size={14} /> All</button>
+                  <div className={styles.libraryFolders} aria-label={t("My Library folders")}>
+                    <button type="button" className={personalLibraryCollection === "all" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("all")}><FolderOpen size={14} /> {t("All")}</button>
                     <button type="button" className={personalLibraryCollection === "chatgpt" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("chatgpt")}><Sparkles size={14} /> Creations from ChatGPT</button>
-                    <button type="button" className={personalLibraryCollection === "general" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("general")}><Shapes size={14} /> My elements</button>
+                    <button type="button" className={personalLibraryCollection === "general" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("general")}><Shapes size={14} /> {t("My elements")}</button>
+                    {adapters.isDesktop && (
+                      <button type="button" className={personalLibraryCollection === "outro" ? styles.activeLibraryFolder : ""} onClick={() => setPersonalLibraryCollection("outro")}><Film size={14} /> {t("Outro templates")}</button>
+                    )}
                   </div>
                   {personalLibraryStatus === "loading" ? (
-                    <div className={styles.mediaLibraryState}><FolderOpen size={22} /><strong>Loading your library...</strong></div>
+                    <div className={styles.mediaLibraryState}><FolderOpen size={22} /><strong>{t("Loading your library…")}</strong></div>
                   ) : filteredPersonalLibraryItems.length === 0 ? (
                     <div className={styles.personalLibraryEmpty}>
                       <FolderOpen size={26} />
-                      <strong>{personalLibraryCollection === "chatgpt" ? "Your ChatGPT creations will appear here" : "Build your brand kit"}</strong>
-                      <span>{personalLibraryCollection === "chatgpt" ? "Paste, drag or download an image while Pixores is open." : "Select an edited lower third, logo, text, frame or graphic and choose Save selected."}</span>
+                      <strong>{personalLibraryCollection === "chatgpt" ? "Your ChatGPT creations will appear here" : personalLibraryCollection === "outro" ? t("No outro templates yet") : "Build your brand kit"}</strong>
+                      <span>{personalLibraryCollection === "chatgpt" ? "Paste, drag or download an image while Pixores is open." : personalLibraryCollection === "outro" ? t("Import the finished outro video, then choose Save as outro template.") : "Select an edited lower third, logo, text, frame or graphic and choose Save selected."}</span>
                     </div>
                   ) : (
                     <div className={styles.personalLibraryGrid}>
@@ -12836,7 +12937,12 @@ export default function VideoMaker() {
                         const previewAsset = item.assets.find((asset) => asset.kind === "image") || item.assets[0];
                         return (
                           <div key={item.id} className={styles.personalLibraryCard}>
-                            <button type="button" className={styles.personalLibraryCardMain} onClick={() => addPersonalLibraryItem(item)}>
+                            <button
+                              type="button"
+                              className={styles.personalLibraryCardMain}
+                              onClick={() => item.collection === "outro" ? void appendLibraryOutro(item) : addPersonalLibraryItem(item)}
+                              disabled={item.collection === "outro" && (isAddingOutro || isRecording || isStudioRenderActive())}
+                            >
                               <span className={styles.personalLibraryPreview} data-kind={item.kind}>
                                 {previewAsset?.kind === "image" ? (
                                   // eslint-disable-next-line @next/next/no-img-element
@@ -12851,9 +12957,9 @@ export default function VideoMaker() {
                                   <span className={styles.libraryMediaPreview}><Film size={24} /></span>
                                 )}
                               </span>
-                              <span className={styles.personalLibraryCardCopy}><strong>{item.name}</strong><small>{item.kind.replace("-", " ")}</small></span>
+                              <span className={styles.personalLibraryCardCopy}><strong>{item.name}</strong><small>{item.collection === "outro" ? t("Append outro to end") : item.kind.replace("-", " ")}</small></span>
                             </button>
-                            <button type="button" className={styles.personalLibraryDelete} onClick={() => void removePersonalLibraryItem(item.id)} aria-label={`Remove ${item.name} from My Library`} title="Remove from My Library"><Trash2 size={13} /></button>
+                            <button type="button" className={styles.personalLibraryDelete} onClick={() => void removePersonalLibraryItem(item.id)} disabled={item.collection === "outro" && isAddingOutro} aria-label={`Remove ${item.name} from My Library`} title="Remove from My Library"><Trash2 size={13} /></button>
                           </div>
                         );
                       })}
@@ -13723,10 +13829,14 @@ export default function VideoMaker() {
                   </select>
                 </label>
                 <button type="button" onClick={isPreparingServerRender ? cancelActiveRender : openExportDialog}>
-                  {isPreparingServerRender ? "Cancel Render" : "Export with Settings"}
+                  {isPreparingServerRender ? t("Cancel Render") : t("Export with Settings")}
                 </button>
-                {(isPreparingServerRender || serverRenderProgress > 0) && (
-                  <span className={styles.renderProgress}>Render progress: {serverRenderProgress}%</span>
+                {isPreparingServerRender && (
+                  <span className={styles.renderProgress}>
+                    {getMeasuredExportPercent(renderProgress.status, renderProgress.renderedFrames, renderProgress.totalFrames) === null
+                      ? t("Export in progress…")
+                      : `${t("Render progress")}: ${getMeasuredExportPercent(renderProgress.status, renderProgress.renderedFrames, renderProgress.totalFrames)}%`}
+                  </span>
                 )}
                 <button type="button" onClick={saveProjectToCloud} disabled={isCloudSaving}>
                   {isCloudSaving ? "Saving Cloud..." : currentCloudProjectId ? "Update Cloud Project" : "Save to Cloud"}
@@ -14564,61 +14674,61 @@ export default function VideoMaker() {
         >
           <nav ref={traditionalMenuRef} className={styles.traditionalMenuBar} aria-label="Main menu">
             <div className={styles.traditionalMenuGroup}>
-              <button type="button" className={activeTraditionalMenu === "file" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("file")} aria-expanded={activeTraditionalMenu === "file"}>File</button>
+              <button type="button" className={activeTraditionalMenu === "file" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("file")} aria-expanded={activeTraditionalMenu === "file"}>{t("File")}</button>
               {activeTraditionalMenu === "file" && (
                 <div className={styles.traditionalMenuDropdown} role="menu">
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("new"))}>New Project<span>Ctrl+N</span></button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("close-project"))}>Close Project</button>
-                  {adapters.isDesktop && <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("close-app"))}>Exit Pixores</button>}
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("new"))}>{t("New Project")}<span>Ctrl+N</span></button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("close-project"))}>{t("Close Project")}</button>
+                  {adapters.isDesktop && <button type="button" onClick={() => runTraditionalMenuAction(() => requestProjectLifecycleAction("close-app"))}>{t("Exit Pixores")}</button>}
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("imports"))}>Import Media…<span>Ctrl+I</span></button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(openProjectFile)}>Open Project…<span>Ctrl+O</span></button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("imports"))}>{t("Import Media…")}<span>Ctrl+I</span></button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(openProjectFile)}>{t("Open Project…")}<span>Ctrl+O</span></button>
                   <div className={styles.traditionalMenuSeparator} />
                   <button type="button" disabled={isProjectFileSaving} onClick={() => runTraditionalMenuAction(() => void saveProjectFile())}>{isProjectFileSaving ? "Saving Project…" : "Save Project"}<span>Ctrl+S</span></button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(toggleAutoSave)}>Auto Save<span>{autoSaveEnabled ? "On" : "Off"}</span></button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(toggleAutoSave)}>{t("Auto Save")}<span>{autoSaveEnabled ? "On" : "Off"}</span></button>
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" onClick={() => runTraditionalMenuAction(openExportDialog)}>Export Video…<span>Ctrl+E</span></button>
-                  {adapters.isDesktop && <button type="button" onClick={() => runTraditionalMenuAction(() => setIsYouTubeDialogOpen(true))}>Publish to YouTube…</button>}
+                  <button type="button" onClick={() => runTraditionalMenuAction(openExportDialog)}>{t("Export Video…")}<span>Ctrl+E</span></button>
+                  {adapters.isDesktop && <button type="button" onClick={() => runTraditionalMenuAction(() => setIsYouTubeDialogOpen(true))}>{t("Publish to YouTube…")}</button>}
                 </div>
               )}
             </div>
 
             <div className={styles.traditionalMenuGroup}>
-              <button type="button" className={activeTraditionalMenu === "edit" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("edit")} aria-expanded={activeTraditionalMenu === "edit"}>Edit</button>
+              <button type="button" className={activeTraditionalMenu === "edit" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("edit")} aria-expanded={activeTraditionalMenu === "edit"}>{t("Edit")}</button>
               {activeTraditionalMenu === "edit" && (
                 <div className={styles.traditionalMenuDropdown} role="menu">
-                  <button type="button" disabled={!canUndo} onClick={() => runTraditionalMenuAction(undo)}>Undo<span>Ctrl+Z</span></button>
-                  <button type="button" disabled={!canRedo} onClick={() => runTraditionalMenuAction(redo)}>Redo<span>Ctrl+Y</span></button>
-                  <button type="button" disabled={!selectedLayer && !(markInTime !== null && markOutTime !== null && markOutTime > markInTime)} onClick={() => runTraditionalMenuAction(copyTimelineSelection)}>Copy<span>Ctrl+C</span></button>
+                  <button type="button" disabled={!canUndo} onClick={() => runTraditionalMenuAction(undo)}>{t("Undo")}<span>Ctrl+Z</span></button>
+                  <button type="button" disabled={!canRedo} onClick={() => runTraditionalMenuAction(redo)}>{t("Redo")}<span>Ctrl+Y</span></button>
+                  <button type="button" disabled={!selectedLayer && !(markInTime !== null && markOutTime !== null && markOutTime > markInTime)} onClick={() => runTraditionalMenuAction(copyTimelineSelection)}>{t("Copy")}<span>Ctrl+C</span></button>
                   <button type="button" onClick={() => runTraditionalMenuAction(() => void pasteFromClipboard())}>Paste{timelineClipboardCount > 0 ? ` ${timelineClipboardCount} clip${timelineClipboardCount === 1 ? "" : "s"}` : ""}<span>Ctrl+V</span></button>
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(splitSelectedLayer)}>Split at Playhead<span>S</span></button>
-                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(duplicateSelectedLayer)}>Duplicate<span>Ctrl+D</span></button>
-                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(deleteSelectedLayer)}>Delete<span>Del</span></button>
+                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(splitSelectedLayer)}>{t("Split at Playhead")}<span>S</span></button>
+                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(duplicateSelectedLayer)}>{t("Duplicate")}<span>Ctrl+D</span></button>
+                  <button type="button" disabled={!selectedLayer || selectedLayer.locked} onClick={() => runTraditionalMenuAction(deleteSelectedLayer)}>{t("Delete")}<span>Del</span></button>
                 </div>
               )}
             </div>
 
             <div className={styles.traditionalMenuGroup}>
-              <button type="button" className={activeTraditionalMenu === "tools" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("tools")} aria-expanded={activeTraditionalMenu === "tools"}>Tools</button>
+              <button type="button" className={activeTraditionalMenu === "tools" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("tools")} aria-expanded={activeTraditionalMenu === "tools"}>{t("Tools")}</button>
               {activeTraditionalMenu === "tools" && (
                 <div className={styles.traditionalMenuDropdown} role="menu">
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("imports"))}>Media & Imports</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("elements"))}>Elements</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("text"))}>Text</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("audio"))}>Audio Workspace</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("imports"))}>{t("Media & Imports")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("elements"))}>{t("Elements")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("text"))}>{t("Text")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("audio"))}>{t("Audio Workspace")}</button>
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" onClick={() => runTraditionalMenuAction(openSmartClipsDialog)}>Smart Clips…</button>
-                  <button type="button" disabled={!selectedLayer || !isAudioControllableLayer(selectedLayer)} onClick={() => runTraditionalMenuAction(() => openAudioAiDialog("subtitles"))}>Generate Subtitles…</button>
-                  <button type="button" disabled={!selectedLayer || !isAudioControllableLayer(selectedLayer)} onClick={() => runTraditionalMenuAction(() => openAudioAiDialog("silence"))}>Remove Silence…</button>
-                  <button type="button" disabled={!selectedLayer || selectedLayer.type !== "media"} onClick={() => runTraditionalMenuAction(() => setIsMediaToolsDialogOpen(true))}>Media Tools…</button>
-                  <button type="button" disabled={!selectedLayer} onClick={() => runTraditionalMenuAction(openSettingsPanel)}>Element Properties…</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(openSmartClipsDialog)}>{t("Smart Clips…")}</button>
+                  <button type="button" disabled={!selectedLayer || !isAudioControllableLayer(selectedLayer)} onClick={() => runTraditionalMenuAction(() => openAudioAiDialog("subtitles"))}>{t("Generate Subtitles…")}</button>
+                  <button type="button" disabled={!selectedLayer || !isAudioControllableLayer(selectedLayer)} onClick={() => runTraditionalMenuAction(() => openAudioAiDialog("silence"))}>{t("Remove Silence…")}</button>
+                  <button type="button" disabled={!selectedLayer || selectedLayer.type !== "media"} onClick={() => runTraditionalMenuAction(() => setIsMediaToolsDialogOpen(true))}>{t("Media Tools…")}</button>
+                  <button type="button" disabled={!selectedLayer} onClick={() => runTraditionalMenuAction(openSettingsPanel)}>{t("Element Properties…")}</button>
                 </div>
               )}
             </div>
 
             <div className={styles.traditionalMenuGroup}>
-              <button type="button" className={activeTraditionalMenu === "view" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("view")} aria-expanded={activeTraditionalMenu === "view"}>View</button>
+              <button type="button" className={activeTraditionalMenu === "view" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("view")} aria-expanded={activeTraditionalMenu === "view"}>{t("View")}</button>
               {activeTraditionalMenu === "view" && (
                 <div className={styles.traditionalMenuDropdown} role="menu">
                   <button type="button" onClick={() => runTraditionalMenuAction(() => {
@@ -14626,27 +14736,27 @@ export default function VideoMaker() {
                     setIsSidebarOpen(next);
                     setIsMobilePanelOpen(next);
                   })}>{isSidebarOpen ? "Hide" : "Show"} Side Panel</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(toggleTimelinePanel)}>{isTimelineVisible ? "Hide" : "Show"} Timeline</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(toggleTimelinePanel)}>{isTimelineVisible ? "Hide" : "Show"} {t("Timeline")}</button>
                   <button type="button" onClick={() => runTraditionalMenuAction(toggleCanvasToolbar)}>{isCanvasToolbarVisible ? "Hide" : "Show"} Canvas Toolbar</button>
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" onClick={() => runTraditionalMenuAction(fitTimelineToView)}>Fit Timeline</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => void toggleCanvasFullscreen())}>Full Screen Preview<span>F11</span></button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(fitTimelineToView)}>{t("Fit Timeline")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => void toggleCanvasFullscreen())}>{t("Full Screen Preview")}<span>F11</span></button>
                 </div>
               )}
             </div>
 
             <div className={styles.traditionalMenuGroup}>
-              <button type="button" className={activeTraditionalMenu === "advanced" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("advanced")} aria-expanded={activeTraditionalMenu === "advanced"}>Advanced</button>
+              <button type="button" className={activeTraditionalMenu === "advanced" ? styles.activeTraditionalMenu : ""} onClick={() => toggleTraditionalMenu("advanced")} aria-expanded={activeTraditionalMenu === "advanced"}>{t("Advanced")}</button>
               {activeTraditionalMenu === "advanced" && (
                 <div className={styles.traditionalMenuDropdown} role="menu">
-                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("project"))}>Project Settings…</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(addEmptyTrack)}>Create Empty Track</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(() => openToolPanel("project"))}>{t("Project Settings…")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(addEmptyTrack)}>{t("Create Empty Track")}</button>
                   <button type="button" onClick={() => runTraditionalMenuAction(toggleTimelineSnapping)}>{snappingEnabled ? "Disable" : "Enable"} Snapping</button>
                   <div className={styles.traditionalMenuSeparator} />
-                  <button type="button" disabled={!selectedLayer || selectedLayer.type !== "media" || selectedLayer.mediaKind !== "video"} onClick={() => runTraditionalMenuAction(extractAudioFromSelectedVideo)}>Detach Audio</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(setExportMarkIn)}>Set In Point</button>
-                  <button type="button" onClick={() => runTraditionalMenuAction(setExportMarkOut)}>Set Out Point</button>
-                  <button type="button" disabled={markInTime === null && markOutTime === null} onClick={() => runTraditionalMenuAction(clearInOutSelection)}>Clear In / Out</button>
+                  <button type="button" disabled={!selectedLayer || selectedLayer.type !== "media" || selectedLayer.mediaKind !== "video"} onClick={() => runTraditionalMenuAction(extractAudioFromSelectedVideo)}>{t("Detach Audio")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(setExportMarkIn)}>{t("Set In Point")}</button>
+                  <button type="button" onClick={() => runTraditionalMenuAction(setExportMarkOut)}>{t("Set Out Point")}</button>
+                  <button type="button" disabled={markInTime === null && markOutTime === null} onClick={() => runTraditionalMenuAction(clearInOutSelection)}>{t("Clear In / Out")}</button>
                 </div>
               )}
             </div>
@@ -14659,7 +14769,15 @@ export default function VideoMaker() {
                   <Link href="/contact" onClick={() => setActiveTraditionalMenu(null)}>Support & Contact</Link>
                   <Link href="/desktop" onClick={() => setActiveTraditionalMenu(null)}>Pixores Video Maker Pro</Link>
                   <div className={styles.traditionalMenuSeparator} />
-                  <Link href="/about" onClick={() => setActiveTraditionalMenu(null)}>About Pixores</Link>
+                  <Link href="/about" onClick={() => setActiveTraditionalMenu(null)}>{t("About & Credits")}</Link>
+                  <a href="https://www.pixores.com/" target="_blank" rel="noopener noreferrer" onClick={(event) => {
+                    setActiveTraditionalMenu(null);
+                    const desktopBridge = getPixoresDesktopBridge();
+                    if (desktopBridge?.openExternalUrl) {
+                      event.preventDefault();
+                      void desktopBridge.openExternalUrl("https://www.pixores.com/").catch(console.error);
+                    }
+                  }}>{t("Created by Pixores · pixores.com")}</a>
                 </div>
               )}
             </div>
@@ -15238,17 +15356,17 @@ export default function VideoMaker() {
           <section className={`${styles.timeline} ${!isTimelineVisible ? styles.timelineHidden : ""}`} aria-label="Layer timeline">
           <div className={styles.timelineHeader}>
             <div className={styles.timelineSummary}>
-              <span>Timeline</span>
+              <span>{t("Timeline")}</span>
               <span className={styles.timelineHint}>{formatTimelineClock(currentTime)} / {formatTimelineClock(projectDuration)} · {trackGroups.length} tracks · {readyTrackCount} ready · {projectAspectLabel}</span>
             </div>
             <div className={styles.workspaceModeSwitch} role="group" aria-label="Workspace mode">
-              <button type="button" className={workspaceMode === "edit" ? styles.activeWorkspaceMode : ""} aria-pressed={workspaceMode === "edit"} onClick={() => applyWorkspaceMode("edit")}>Edit</button>
-              <button type="button" className={workspaceMode === "timeline" ? styles.activeWorkspaceMode : ""} aria-pressed={workspaceMode === "timeline"} onClick={() => applyWorkspaceMode("timeline")}>Timeline</button>
+              <button type="button" className={workspaceMode === "edit" ? styles.activeWorkspaceMode : ""} aria-pressed={workspaceMode === "edit"} onClick={() => applyWorkspaceMode("edit")}>{t("Edit")}</button>
+              <button type="button" className={workspaceMode === "timeline" ? styles.activeWorkspaceMode : ""} aria-pressed={workspaceMode === "timeline"} onClick={() => applyWorkspaceMode("timeline")}>{t("Timeline")}</button>
               <button type="button" className={workspaceMode === "preview" ? styles.activeWorkspaceMode : ""} aria-pressed={workspaceMode === "preview"} onClick={() => applyWorkspaceMode("preview")}>Preview</button>
             </div>
             <div className={styles.timelineTools}>
-              <button type="button" onClick={undo} disabled={!canUndo} title="Undo"><Undo2 size={15} /></button>
-              <button type="button" onClick={redo} disabled={!canRedo} title="Redo"><Redo2 size={15} /></button>
+              <button type="button" onClick={undo} disabled={!canUndo} title={t("Undo")}><Undo2 size={15} /></button>
+              <button type="button" onClick={redo} disabled={!canRedo} title={t("Redo")}><Redo2 size={15} /></button>
               <button
                 type="button"
                 className={snappingEnabled ? styles.activeSnappingButton : ""}
@@ -17028,12 +17146,13 @@ function ExportVideoDialog({
   onClose,
   onExport,
 }: ExportVideoDialogProps) {
+  const { t } = useDesktopLocale();
   if (!open) return null;
 
   const update = (patch: Partial<PixoresExportSettings>) => onChange({ ...settings, ...patch });
   const formatOptions: Array<{ label: string; value: PixoresExportSettings["format"] }> = isDesktop || serverRenderAvailable
     ? [{ label: "MP4", value: "mp4" }, { label: "WebM", value: "webm" }, { label: "MOV", value: "mov" }]
-    : [{ label: "MP4 / browser", value: "mp4" }, { label: "WebM", value: "webm" }];
+    : [{ label: t("MP4 / browser"), value: "mp4" }, { label: "WebM", value: "webm" }];
   const codecOptions = settings.format === "webm"
     ? [{ label: "VP9", value: "vp9" }, { label: "AV1", value: "av1" }]
     : settings.format === "mov"
@@ -17047,23 +17166,23 @@ function ExportVideoDialog({
     : undefined;
   const sizeRange = estimateExportBytesRange(settings, duration);
   const presetDescription = qualityPreset === "custom"
-    ? "Manual quality and speed control."
+    ? t("Manual quality and speed control.")
     : EXPORT_QUALITY_PRESETS[qualityPreset].description;
 
   return (
     <div className={styles.modalBackdrop} role="presentation">
-      <section className={styles.exportDialog} role="dialog" aria-modal="true" aria-label="Export video">
+      <section className={styles.exportDialog} role="dialog" aria-modal="true" aria-label={t("Export video")}>
         <div className={styles.dialogHeader}>
           <div>
-            <span>Export</span>
-            <h2>Video settings</h2>
+            <span>{t("Export")}</span>
+            <h2>{t("Video settings")}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close export settings">x</button>
+          <button type="button" onClick={onClose} aria-label={t("Close export settings")}>x</button>
         </div>
 
         <div className={styles.exportDialogGrid}>
           <label className={styles.dialogField}>
-            File name
+            {t("File name")}
             <input
               value={settings.fileName}
               onChange={(event) => update({ fileName: event.target.value })}
@@ -17072,28 +17191,28 @@ function ExportVideoDialog({
           </label>
 
           <label className={styles.dialogField}>
-            Destination
+            {t("Destination")}
             <input
               value={isDesktop
-                ? settings.outputDirectory || "Device Downloads (default)"
-                : browserExportDirectoryName || "Browser Downloads (default)"}
+                ? settings.outputDirectory || t("Device Downloads (default)")
+                : browserExportDirectoryName || t("Browser Downloads (default)")}
               disabled
               readOnly
             />
-            <button type="button" onClick={onChooseDestination}><FolderOpen size={15} /> Choose Folder</button>
+            <button type="button" onClick={onChooseDestination}><FolderOpen size={15} /> {t("Choose Folder")}</button>
           </label>
 
           <label className={styles.dialogField}>
-            Render method
+            {t("Render method")}
             <select value={settings.renderMethod} onChange={(event) => update({ renderMethod: event.target.value as PixoresExportSettings["renderMethod"] })}>
-              {isDesktop && <option value="local">Local render — Recommended</option>}
-              {!isDesktop && serverRenderAvailable && <option value="server">Offline server render — Recommended</option>}
-              <option value="browser">Fast browser export — Real time</option>
+              {isDesktop && <option value="local">{t("Local render — Recommended")}</option>}
+              {!isDesktop && serverRenderAvailable && <option value="server">{t("Offline server render — Recommended")}</option>}
+              <option value="browser">{t("Fast browser export — Real time")}</option>
             </select>
           </label>
 
           <label className={styles.dialogField}>
-            Format
+            {t("Format")}
             <select
               value={settings.format}
               onChange={(event) => {
@@ -17117,7 +17236,7 @@ function ExportVideoDialog({
           </label>
 
           <label className={styles.dialogField}>
-            Resolution
+            {t("Resolution")}
             <select
               value={resolutionValue}
               onChange={(event) => {
@@ -17131,7 +17250,7 @@ function ExportVideoDialog({
             >
               {RESOLUTION_PRESETS.map((preset) => (
                 <option key={preset.label} value={preset.width < 0 ? "custom" : `${preset.width}x${preset.height}`}>
-                  {preset.label}{preset.width > 0 ? ` (${preset.width}x${preset.height})` : ""}
+                  {t(preset.label)}{preset.width > 0 ? ` (${preset.width}x${preset.height})` : ""}
                 </option>
               ))}
             </select>
@@ -17139,11 +17258,11 @@ function ExportVideoDialog({
 
           <div className={styles.dialogInlineFields}>
             <label className={styles.dialogField}>
-              Width
+              {t("Width")}
               <input type="number" min="160" max="7680" value={settings.width} onChange={(event) => update({ width: clamp(Number(event.target.value), 160, 7680) })} />
             </label>
             <label className={styles.dialogField}>
-              Height
+              {t("Height")}
               <input type="number" min="160" max="7680" value={settings.height} onChange={(event) => update({ height: clamp(Number(event.target.value), 160, 7680) })} />
             </label>
           </div>
@@ -17156,18 +17275,18 @@ function ExportVideoDialog({
           </label>
 
           <label className={styles.dialogField}>
-            Quality
+            {t("Quality")}
             <select
               value={qualityPreset}
               onChange={(event) => onChange(applyExportQualityPreset(settings, event.target.value as PixoresExportSettings["qualityPreset"]))}
             >
-              <option value="fast">Fast — For tests</option>
-              <option value="recommended">Recommended — Balanced</option>
-              <option value="high">High quality — More detail</option>
-              <option value="maximum">Maximum quality — Large file</option>
-              <option value="custom">Custom</option>
+              <option value="fast">{t("Fast — For tests")}</option>
+              <option value="recommended">{t("Recommended — Balanced")}</option>
+              <option value="high">{t("High quality — More detail")}</option>
+              <option value="maximum">{t("Maximum quality — Large file")}</option>
+              <option value="custom">{t("Custom")}</option>
             </select>
-            <small>{presetDescription}</small>
+            <small>{t(presetDescription)}</small>
           </label>
 
           {qualityPreset === "custom" && (
@@ -17179,22 +17298,22 @@ function ExportVideoDialog({
 
           {qualityPreset === "custom" && (
             <label className={styles.dialogField}>
-              Encoding preset
+              {t("Encoding preset")}
               <select value={settings.encoderPreset || "medium"} onChange={(event) => update({ encoderPreset: event.target.value as PixoresExportSettings["encoderPreset"] })}>
-                <option value="ultrafast">Ultrafast</option>
-                <option value="fast">Fast</option>
-                <option value="medium">Medium</option>
-                <option value="slow">Slow</option>
+                <option value="ultrafast">{t("Ultrafast")}</option>
+                <option value="fast">{t("Fast")}</option>
+                <option value="medium">{t("Medium")}</option>
+                <option value="slow">{t("Slow")}</option>
               </select>
             </label>
           )}
 
           <label className={styles.dialogField}>
-            Acceleration
+            {t("Acceleration")}
             <select value={settings.acceleration} onChange={(event) => update({ acceleration: event.target.value as PixoresExportSettings["acceleration"] })}>
-              <option value="auto">Automatic — Recommended</option>
-              <option value="hardware">Hardware — Required</option>
-              <option value="software">CPU — Maximum compatibility</option>
+              <option value="auto">{t("Automatic — Recommended")}</option>
+              <option value="hardware">{t("Hardware — Required")}</option>
+              <option value="software">{t("CPU — Maximum compatibility")}</option>
             </select>
           </label>
 
@@ -17209,24 +17328,24 @@ function ExportVideoDialog({
 
           <label className={styles.dialogToggle}>
             <input type="checkbox" checked={settings.includeAudio} onChange={(event) => update({ includeAudio: event.target.checked })} />
-            Include audio
+            {t("Include audio")}
           </label>
 
           <div className={styles.exportSummary}>
             <strong>{settings.width} x {settings.height}</strong>
             <span>{settings.fps} FPS · {settings.codec.toUpperCase()} · CRF {settings.crf ?? 22} · AAC {settings.audioBitrateKbps || 192} kbps</span>
-            <span>{settings.acceleration === "auto" ? "Automatic acceleration" : settings.acceleration === "hardware" ? "Hardware acceleration" : "CPU"} · yuv420p</span>
-            <span>Duration: {formatTimelineClock(duration)} · Estimated size: {formatBytes(sizeRange.minimum)}–{formatBytes(sizeRange.maximum)}</span>
-            <span>Actual file size depends on visual complexity.</span>
-            <span>{settings.renderMethod === "browser" ? "This method processes in real time." : "This method renders in the background. Video and audio preview are paused during export."}</span>
+            <span>{settings.acceleration === "auto" ? t("Automatic acceleration") : settings.acceleration === "hardware" ? t("Hardware acceleration") : "CPU"} · yuv420p</span>
+            <span>{t("Duration")}: {formatTimelineClock(duration)} · {t("Estimated size")}: {formatBytes(sizeRange.minimum)}–{formatBytes(sizeRange.maximum)}</span>
+            <span>{t("Actual file size depends on visual complexity.")}</span>
+            <span>{settings.renderMethod === "browser" ? t("This method processes in real time.") : t("This method renders in the background. Video and audio preview are paused during export.")}</span>
           </div>
         </div>
 
         <div className={styles.dialogActions}>
-          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="button" onClick={onClose}>{t("Cancel")}</button>
           <button type="button" className={styles.dialogPrimaryAction} onClick={() => onExport(settings)}>
             <Download size={17} />
-            Export Video
+            {t("Export Video")}
           </button>
         </div>
       </section>
@@ -17415,68 +17534,84 @@ function formatExportSeconds(seconds: number | null) {
     : [minutes, remaining].map((value, index) => index === 0 ? String(value) : String(value).padStart(2, "0")).join(":");
 }
 
+function getMeasuredExportPercent(status: RenderProgressState["status"], renderedFrames: number, totalFrames: number): number | null {
+  if (status === "completed") return 100;
+  // The renderer measures frames, not time spent preparing, stitching or saving.
+  if (status !== "rendering" || !Number.isFinite(totalFrames) || totalFrames <= 0 || !Number.isFinite(renderedFrames)) return null;
+  return Math.max(0, Math.min(99, Math.floor((renderedFrames / totalFrames) * 100)));
+}
+
 function RenderProgressDialog({ progress, onCancel, onClose, onPublishYouTube }: RenderProgressDialogProps) {
+  const { t, locale } = useDesktopLocale();
   if (!progress.open) return null;
 
   const isActive = !["completed", "cancelled", "failed"].includes(progress.status);
+  const measuredPercent = getMeasuredExportPercent(progress.status, progress.renderedFrames, progress.totalFrames);
   const statusLabel: Record<RenderProgressState["status"], string> = {
-    idle: "Waiting",
-    queued: "Preparing project",
-    analyzing: "Checking assets",
-    preparing: "Preparing project",
-    bundling: "Preparing composition",
-    rendering: "Rendering frames",
-    encoding: "Encoding video",
-    muxing: "Mixing audio",
-    finalizing: "Finalizing file",
-    completed: "Saved automatically",
-    cancelled: "Cancelled",
-    failed: "Error",
+    idle: t("Waiting"),
+    queued: t("Preparing project"),
+    analyzing: t("Checking assets"),
+    preparing: t("Preparing project"),
+    bundling: t("Preparing composition"),
+    rendering: t("Rendering frames"),
+    encoding: t("Encoding video"),
+    muxing: t("Mixing audio"),
+    finalizing: t("Finalizing file"),
+    completed: t("Saved automatically"),
+    cancelled: t("Cancelled"),
+    failed: t("Error"),
   };
   const currentStatusLabel = progress.segmentedRender && progress.currentSegment > 0 && (progress.status === "preparing" || progress.status === "rendering")
-    ? `${progress.segmentType === "nvidia" ? "NVIDIA" : "Full compositor"} segment ${progress.currentSegment} / ${progress.segmentCount}`
+    ? `${progress.segmentType === "nvidia" ? "NVIDIA" : t("Full compositor")} ${locale === "es" ? "segmento" : "segment"} ${progress.currentSegment} / ${progress.segmentCount}`
     : progress.status === "preparing" && progress.hybridPrecomposing
-    ? "Precomposing base with NVIDIA GPU"
+    ? t("Precomposing base with NVIDIA GPU")
     : progress.status === "preparing" && progress.proxyTotal > 0
-      ? "Preparing GPU media"
+      ? t("Preparing GPU media")
       : statusLabel[progress.status];
 
   return (
     <div className={styles.modalBackdrop} role="presentation">
-      <section className={styles.progressDialog} role="dialog" aria-modal="true" aria-label="Export progress">
+      <section className={styles.progressDialog} role="dialog" aria-modal="true" aria-label={t("Export progress")}>
         <div className={styles.dialogHeader}>
           <div>
-            <span>{currentStatusLabel}</span>
-            <h2>{progress.status === "completed" ? "Export saved" : progress.status === "cancelled" ? "Export cancelled" : progress.status === "failed" ? "Export failed" : "Rendering video"}</h2>
+            <span role="status">{currentStatusLabel}</span>
+            <h2>{progress.status === "completed" ? t("Export saved") : progress.status === "cancelled" ? t("Export cancelled") : progress.status === "failed" ? t("Export failed") : t("Rendering video")}</h2>
           </div>
-          <button type="button" onClick={onClose} disabled={isActive} aria-label="Close export progress">x</button>
+          <button type="button" onClick={onClose} disabled={isActive} aria-label={t("Close export progress")}>x</button>
         </div>
 
-        <div className={styles.progressPercent}>{Math.round(progress.progress)}%</div>
-        <div className={styles.progressTrack} aria-label="Export progress">
-          <span style={{ width: `${clamp(progress.progress, 0, 100)}%` }} />
-        </div>
+        {(isActive || measuredPercent !== null) && <>
+          {measuredPercent !== null && <div className={styles.progressPercent}>{measuredPercent}%</div>}
+          <div className={styles.progressTrack}>
+            <progress
+              aria-label={t("Export progress")}
+              max={100}
+              value={measuredPercent ?? undefined}
+              style={{ width: "100%", height: "100%", display: "block", accentColor: "var(--accent, #2563eb)" }}
+            />
+          </div>
+        </>}
 
         <dl className={styles.progressDetails}>
-          <div><dt>File</dt><dd>{progress.fileName || "pixores-video.mp4"}</dd></div>
-          <div><dt>Elapsed</dt><dd>{formatExportSeconds(progress.elapsedSeconds)}</dd></div>
-          <div><dt>ETA</dt><dd>{formatExportSeconds(progress.etaSeconds)}</dd></div>
-          <div><dt>Frames</dt><dd>{progress.renderedFrames} / {progress.totalFrames || "--"}</dd></div>
+          <div><dt>{t("File")}</dt><dd>{progress.fileName || "pixores-video.mp4"}</dd></div>
+          <div><dt>{t("Elapsed")}</dt><dd>{formatExportSeconds(progress.elapsedSeconds)}</dd></div>
+          <div><dt>{t("ETA")}</dt><dd>{formatExportSeconds(progress.etaSeconds)}</dd></div>
+          <div><dt>{t("Frames")}</dt><dd>{progress.renderedFrames} / {progress.totalFrames || "--"}</dd></div>
           {progress.proxyTotal > 0 && progress.status === "preparing" && (
-            <div><dt>GPU proxies</dt><dd>{progress.proxyPrepared} / {progress.proxyTotal}</dd></div>
+            <div><dt>{t("GPU proxies")}</dt><dd>{progress.proxyPrepared} / {progress.proxyTotal}</dd></div>
           )}
           {progress.hybridRender && progress.hybridTotalFrames > 0 && (
-            <div><dt>Hybrid base</dt><dd>{progress.hybridRenderedFrames} / {progress.hybridTotalFrames}</dd></div>
+            <div><dt>{t("Hybrid base")}</dt><dd>{progress.hybridRenderedFrames} / {progress.hybridTotalFrames}</dd></div>
           )}
           {progress.segmentedRender && progress.segmentCount > 0 && (
-            <div><dt>Hybrid segments</dt><dd>{progress.currentSegment} / {progress.segmentCount}</dd></div>
+            <div><dt>{t("Hybrid segments")}</dt><dd>{progress.currentSegment} / {progress.segmentCount}</dd></div>
           )}
-          <div><dt>Render FPS</dt><dd>{progress.renderFps > 0 ? progress.renderFps.toFixed(1) : "--"}</dd></div>
-          <div><dt>Speed</dt><dd>{progress.speed > 0 ? `${progress.speed.toFixed(2)}x` : "--"}</dd></div>
-          <div><dt>Resolution</dt><dd>{progress.resolution}</dd></div>
+          <div><dt>{t("Render FPS")}</dt><dd>{progress.renderFps > 0 ? progress.renderFps.toFixed(1) : "--"}</dd></div>
+          <div><dt>{t("Speed")}</dt><dd>{progress.speed > 0 ? `${progress.speed.toFixed(2)}x` : "--"}</dd></div>
+          <div><dt>{t("Resolution")}</dt><dd>{progress.resolution}</dd></div>
           <div><dt>Codec</dt><dd>{progress.codec}</dd></div>
-          <div><dt>Method</dt><dd>{progress.method}</dd></div>
-          {progress.outputPath && <div><dt>Output</dt><dd>{progress.outputPath}</dd></div>}
+          <div><dt>{t("Method")}</dt><dd>{t(progress.method)}</dd></div>
+          {progress.outputPath && <div><dt>{t("Output")}</dt><dd>{progress.outputPath}</dd></div>}
         </dl>
 
         {progress.error && <p className={styles.progressError}>{progress.error}</p>}
@@ -17488,11 +17623,11 @@ function RenderProgressDialog({ progress, onCancel, onClose, onPublishYouTube }:
 
         <div className={styles.dialogActions}>
           {isActive ? (
-            <button type="button" onClick={onCancel}>Cancel Export</button>
+            <button type="button" onClick={onCancel}>{t("Cancel Export")}</button>
           ) : (
             <>
-              <button type="button" onClick={onClose}>Close</button>
-              {progress.status === "completed" && progress.outputPath && <button type="button" className={styles.dialogPrimaryAction} onClick={onPublishYouTube}>Publish to YouTube</button>}
+              <button type="button" onClick={onClose}>{t("Close")}</button>
+              {progress.status === "completed" && progress.outputPath && <button type="button" className={styles.dialogPrimaryAction} onClick={onPublishYouTube}>{t("Publish to YouTube")}</button>}
             </>
           )}
         </div>

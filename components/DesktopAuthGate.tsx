@@ -1,5 +1,7 @@
 "use client";
 
+import { DesktopLanguagePicker, useDesktopLocale } from "@/src/desktop-i18n";
+
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowRight, ExternalLink, Eye, EyeOff, LockKeyhole, LogOut, Mail, ShieldCheck } from "lucide-react";
@@ -30,6 +32,7 @@ export function useDesktopAuth() {
 }
 
 export default function DesktopAuthGate({ children, required = true, showAccountDock = true, experience = "desktop" }: DesktopAuthGateProps) {
+  const { t } = useDesktopLocale();
   const [mustAuthenticate, setMustAuthenticate] = useState(required);
   const [authState, setAuthState] = useState<AuthState>(required ? "checking" : "signed-in");
   const [email, setEmail] = useState("");
@@ -143,11 +146,12 @@ export default function DesktopAuthGate({ children, required = true, showAccount
   if (authState === "checking") {
     return (
       <main className={styles.screen} aria-live="polite">
+        <DesktopLanguagePicker />
         <section className={styles.checkingCard}>
           <span className={styles.brandIcon}><Image src="/logo.png" alt="" width={44} height={44} priority /></span>
           <div className={styles.loadingRing} />
-          <h1>Starting Pixores</h1>
-          <p>Verifying your secure account session...</p>
+          <h1>{t("Starting Pixores")}</h1>
+          <p>{t("Verifying your secure account session...")}</p>
         </section>
       </main>
     );
@@ -156,47 +160,48 @@ export default function DesktopAuthGate({ children, required = true, showAccount
   if (authState === "signed-out") {
     return (
       <main className={styles.screen}>
+        <DesktopLanguagePicker />
         <div className={styles.ambientOne} />
         <div className={styles.ambientTwo} />
         <section className={styles.authLayout}>
           <div className={styles.pitchPanel}>
             <span className={styles.brand}><span className={styles.brandIcon}><Image src="/logo.png" alt="" width={44} height={44} priority /></span> Pixores</span>
-            <span className={styles.eyebrow}>Professional video creation</span>
-            <h1>Your studio.<br />Your stories.</h1>
-            <p>Edit, animate, create social clips, and export professional video from one focused workspace.</p>
+            <span className={styles.eyebrow}>{t("Professional video creation")}</span>
+            <h1>{t("Your studio.")}<br />{t("Your stories.")}</h1>
+            <p>{t("Edit, animate, create social clips, and export professional video from one focused workspace.")}</p>
             <ul>
-              <li><ShieldCheck size={18} /> Your projects stay connected to your Pixores account</li>
-              <li><ShieldCheck size={18} /> Local desktop rendering and project files</li>
-              <li><ShieldCheck size={18} /> One account for Pixores web and desktop tools</li>
+              <li><ShieldCheck size={18} /> {t("Your projects stay connected to your Pixores account")}</li>
+              <li><ShieldCheck size={18} /> {t("Local desktop rendering and project files")}</li>
+              <li><ShieldCheck size={18} /> {t("One account for Pixores web and desktop tools")}</li>
             </ul>
           </div>
 
           <form className={styles.loginCard} onSubmit={(event) => { event.preventDefault(); void signIn(); }}>
-            <span className={styles.secureLabel}><LockKeyhole size={15} /> Secure account access</span>
-            <h2>Welcome back</h2>
-            <p>Sign in before entering Pixores {experience === "desktop" ? "Video Maker Pro" : "creator tools"}.</p>
+            <span className={styles.secureLabel}><LockKeyhole size={15} /> {t("Secure account access")}</span>
+            <h2>{t("Welcome back")}</h2>
+            <p>{experience === "desktop" ? t("Sign in before entering Pixores Video Maker Pro.") : "Sign in before entering Pixores creator tools."}</p>
 
             <label>
-              Email address
+              {t("Email address")}
               <span className={styles.inputShell}><Mail size={18} /><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></span>
             </label>
             <label>
-              Password
+              {t("Password")}
               <span className={styles.inputShell}>
                 <LockKeyhole size={18} />
-                <input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="8 characters or more" />
-                <button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+                <input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t("8 characters or more")} />
+                <button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? t("Hide password") : t("Show password")}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
               </span>
             </label>
 
             <div className={styles.loginMeta}>
-              <button type="button" onClick={() => void resetPassword()} disabled={loading}>Forgot password?</button>
+              <button type="button" onClick={() => void resetPassword()} disabled={loading}>{t("Forgot password?")}</button>
             </div>
-            <button className={styles.signInButton} type="submit" disabled={loading}>{loading ? "Signing in..." : <>Sign In <ArrowRight size={18} /></>}</button>
-            <p className={styles.message} role="status">{message}</p>
-            <div className={styles.divider}><span>New to Pixores?</span></div>
+            <button className={styles.signInButton} type="submit" disabled={loading}>{loading ? t("Signing in...") : <>{t("Sign In")} <ArrowRight size={18} /></>}</button>
+            <p className={styles.message} role="status">{t(message)}</p>
+            <div className={styles.divider}><span>{t("New to Pixores?")}</span></div>
             <button className={styles.createButton} type="button" onClick={() => void openWebsiteAccount()}>
-              Create Account on Pixores.com <ExternalLink size={16} />
+              {t("Create Account on Pixores.com")} <ExternalLink size={16} />
             </button>
           </form>
         </section>
@@ -207,10 +212,11 @@ export default function DesktopAuthGate({ children, required = true, showAccount
   return (
     <DesktopAuthContext.Provider value={authContextValue}>
       {children}
+      <DesktopLanguagePicker />
       {showAccountDock && <div className={styles.accountDock} title={userEmail}>
         <span>{userEmail.slice(0, 1).toUpperCase()}</span>
-        <div><small>Signed in</small><strong>{userEmail}</strong></div>
-        <button type="button" onClick={() => void signOut()} aria-label="Sign out of Pixores"><LogOut size={16} /></button>
+        <div><small>{t("Signed in")}</small><strong>{userEmail}</strong></div>
+        <button type="button" onClick={() => void signOut()} aria-label={t("Sign out of Pixores")}><LogOut size={16} /></button>
       </div>}
     </DesktopAuthContext.Provider>
   );
