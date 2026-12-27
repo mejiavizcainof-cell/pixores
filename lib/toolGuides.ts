@@ -168,20 +168,20 @@ export const toolGuides = {
   "resize-image": {
     summary: [
       "Resizing changes pixel dimensions. It is different from compression, which primarily changes how pixel data is encoded. Choose dimensions based on the largest real display slot instead of exporting an unnecessarily large source.",
-      "The current Pixores route creates a JPG at the requested width and height. Entering dimensions with a different aspect ratio can stretch the subject, so calculate matching dimensions or crop first.",
+      "Pixores creates a JPG at the exact requested width and height. When the target aspect ratio differs from the original, it crops the outer edges to fill the new size without stretching the subject. To keep the whole image, choose proportional dimensions or add padding before resizing.",
     ],
     facts: [{ label: "Accepted upload", value: "Common image formats" }, { label: "Output", value: "JPG" }, { label: "Sizing", value: "Exact requested width and height" }, { label: "Orientation", value: "Camera orientation is normalized" }],
-    steps: ["Record the source dimensions and aspect ratio.", "Choose the actual target dimensions required by the destination.", "Keep width and height proportional unless distortion is intentional.", "Resize, download, and inspect edges and small text.", "Compress the final-sized copy only after dimensions are correct."],
+    steps: ["Record the source dimensions and aspect ratio.", "Choose the actual target dimensions required by the destination.", "Keep width and height proportional if you need to preserve every edge.", "Resize, download, and inspect edges and small text.", "Compress the final-sized copy only after dimensions are correct."],
     bestFor: ["Preparing website image slots", "Matching social-media dimensions", "Reducing oversized camera images", "Creating consistent gallery dimensions"],
-    watchFor: ["Mismatched proportions can stretch the image.", "Enlargement does not recreate true detail.", "The current output is JPG and does not retain transparency."],
+    watchFor: ["Mismatched proportions can crop the outer edges. Check that faces, logos and text remain visible.", "Enlargement does not recreate true detail.", "The current output is JPG and does not retain transparency."],
     privacy: "The source is uploaded to the Pixores resize endpoint to produce the requested JPG. Preserve the original separately.",
     verification: {
-      scenario: "Landscape source resized to an explicitly entered width and height",
-      method: "Inspect the implementation path, export a derivative, and verify its pixel dimensions outside the editor.",
-      observed: "The downloaded JPG uses the entered dimensions after camera orientation is normalized.",
-      limitation: "Entering a different aspect ratio stretches the image; this tool does not automatically choose a crop.",
+      scenario: "A 1200 × 600 test image resized to 400 × 400 and 400 × 200",
+      method: "Production check on December 27, 2026: resize a synthetic image with a circle and labeled edges, then inspect the downloaded JPG dimensions and circle.",
+      observed: "The 400 × 400 JPG kept the circle round and cropped the left and right edges. The proportional 400 × 200 JPG kept all four edges.",
+      limitation: "Pixores uses a centered crop to fill mismatched dimensions. Choose matching proportions to preserve the whole image.",
     },
-    faq: [{ question: "How do I avoid stretching?", answer: "Keep the original aspect ratio or crop to the target ratio before resizing." }, { question: "Should I resize or compress first?", answer: "Usually resize first, then compress the delivery copy, because unused pixels should not be encoded and transferred." }, { question: "Can resizing sharpen a blurry image?", answer: "Reducing dimensions can make some defects less visible, but ordinary enlargement cannot recover missing focus or detail." }, { question: "Is this image resizer free?", answer: "Yes. You can resize images online for free, with no sign-up and no watermark." }, { question: "Will resizing reduce the quality of my image?", answer: "Reducing the size of a large image keeps it sharp for its new size. Enlarging a small image cannot add detail that was not there." }],
+    faq: [{ question: "How do I avoid unwanted cropping?", answer: "Choose dimensions with the same aspect ratio as your original. If you need a different shape without losing any content, add padding in an editor before resizing. You can also crop first to choose which area stays visible." }, { question: "Should I resize or compress first?", answer: "Usually resize first, then compress the delivery copy, because unused pixels should not be encoded and transferred." }, { question: "Can resizing sharpen a blurry image?", answer: "Reducing dimensions can make some defects less visible, but ordinary enlargement cannot recover missing focus or detail." }, { question: "Is this image resizer free?", answer: "Yes. You can resize images online for free, with no sign-up and no watermark." }, { question: "Will resizing reduce the quality of my image?", answer: "Reducing the size of a large image keeps it sharp for its new size. Enlarging a small image cannot add detail that was not there." }],
     related: [{ href: "/blog/resize-image-without-stretching", label: "Aspect-ratio and resizing guide" }, { href: "/crop-image", label: "Crop to the target ratio first" }],
   },
   "rotate-image": {
