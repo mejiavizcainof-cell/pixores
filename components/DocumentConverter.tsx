@@ -100,8 +100,7 @@ export default function DocumentConverter() {
       // fits between the page margins. Await the worker so render errors
       // propagate to the conversion error handler.
       await pdf.html(printable, {
-        x: 52,
-        y: 52,
+        margin: [52, 52, 52, 52],
         width: 491,
         windowWidth: 780,
         autoPaging: "text",
