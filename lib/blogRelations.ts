@@ -1,4 +1,5 @@
 export const blogRelations: Record<string, string[]> = {
+  "how-to-open-avif-file-on-windows": ["webp-vs-avif-vs-jpeg", "jpg-vs-png", "compress-images-for-website-seo"],
   "how-to-automate-content-creation-with-codex": [
     "codex-content-calendar-automation",
     "codex-exec-content-pipeline",
