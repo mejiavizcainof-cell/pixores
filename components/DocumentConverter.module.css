@@ -32,7 +32,8 @@
 .infoGrid article { padding: 17px; border: 1px solid #e2e8f0; border-radius: 14px; background: rgba(255,255,255,.78); }
 .infoGrid strong { font-size: 14px; }
 .infoGrid p { margin: 7px 0 0; color: #64748b; font-size: 12px; line-height: 1.55; }
-.printableDocument { position: fixed; left: -10000px; top: 0; width: 780px; padding: 0; background: #fff; color: #111827; font: 15px/1.55 Arial, sans-serif; }
+.printableStaging { position: fixed; left: -10000px; top: 0; width: 780px; pointer-events: none; }
+.printableDocument { position: relative; width: 780px; padding: 0; background: #fff; color: #111827; font: 15px/1.55 Arial, sans-serif; }
 .printableDocument h1 { font-size: 30px; } .printableDocument h2 { font-size: 24px; } .printableDocument h3 { font-size: 19px; }
 .printableDocument img { max-width: 100%; } .printableDocument table { width: 100%; border-collapse: collapse; } .printableDocument td, .printableDocument th { padding: 7px; border: 1px solid #cbd5e1; }
 @media (max-width: 640px) { .page { padding: 42px 14px 60px; } .converter { padding: 14px; border-radius: 18px; } .dropzone { min-height: 240px; padding: 24px 14px; } .infoGrid { grid-template-columns: 1fr; } }

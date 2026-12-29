@@ -75,29 +75,41 @@ export default function DocumentConverter() {
     );
     setProgress(48);
 
+    // Keep the original document off-screen, but do not put the offset on
+    // the element itself: jsPDF clones that element into its render container.
+    // A fixed, negative left on the clone previously produced blank pages.
+    const staging = document.createElement("div");
+    staging.className = styles.printableStaging;
+    staging.setAttribute("aria-hidden", "true");
     const printable = document.createElement("article");
     printable.className = styles.printableDocument;
     printable.innerHTML = result.value;
-    printable.setAttribute("aria-hidden", "true");
-    document.body.appendChild(printable);
+    staging.appendChild(printable);
+    document.body.appendChild(staging);
 
     try {
+      await document.fonts.ready;
+      await Promise.all(
+        Array.from(printable.querySelectorAll("img"), (image) => image.decode()),
+      );
+      if (!printable.textContent?.trim() && !printable.querySelector("img")) {
+        throw new Error("The Word document has no supported visible content.");
+      }
       const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
-      await new Promise<void>((resolve) => {
-        void pdf.html(printable, {
-          callback: () => resolve(),
-          x: 52,
-          y: 52,
-          width: 491,
-          windowWidth: 780,
-          autoPaging: "text",
-          html2canvas: { scale: 0.92, useCORS: true, backgroundColor: "#ffffff" },
-        });
+      // Let jsPDF derive the scale from width/windowWidth so rendered content
+      // fits between the page margins. Await the worker so render errors
+      // propagate to the conversion error handler.
+      await pdf.html(printable, {
+        margin: [52, 52, 52, 52],
+        width: 491,
+        windowWidth: 780,
+        autoPaging: "text",
+        html2canvas: { useCORS: true, backgroundColor: "#ffffff" },
       });
       setProgress(92);
       downloadBlob(pdf.output("blob"), `${baseName(source.name)}.pdf`);
     } finally {
-      printable.remove();
+      staging.remove();
     }
   };
 
