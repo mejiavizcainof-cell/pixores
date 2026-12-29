@@ -1,5 +1,60 @@
 export const coreGuides = [
   {
+    slug: "how-to-open-avif-file-on-windows",
+    title: "How to Open an AVIF File on Windows (and When to Convert It to JPG)",
+    description: "Open AVIF images on Windows with a compatible browser, choose JPG or PNG when an app cannot read AVIF, and check the converted file before sharing.",
+    date: "2026-12-29",
+    image: "/blog/how-to-open-avif-file-on-windows.webp",
+    content: `
+How to Open an AVIF File on Windows (and When to Convert It to JPG)
+
+Downloaded an image ending in .avif and Windows does not know which app to use? You do not have to convert it immediately. First decide whether you need to view the image, edit it, or send it to someone whose software cannot open AVIF.
+
+AVIF is an image format that uses AV1 compression. It can store transparency and can be efficient for web images. The problem is often compatibility with a particular app, not a broken image.
+
+[H2: Open AVIF in a browser on Windows]
+
+The quickest way to view a local AVIF is to open it in an up-to-date browser that supports the format. Microsoft documents AVIF support in Edge starting with version 121. See [LINK: Microsoft's Edge compatibility notes|https://learn.microsoft.com/en-us/microsoft-edge/web-platform/site-impacting-changes].
+
+- Open Microsoft Edge.
+- Press Ctrl + O, then select your downloaded .avif file.
+- Check that the image loads. You can also drag the file into an open browser tab.
+- If the file does not open, verify its actual file extension, update the browser, and try another known-good AVIF file.
+
+Opening a local file for viewing does not create a JPG copy. If you need a different format for a presentation, upload or editor, you still need to convert it.
+
+[H2: Why AVIF might not open in the Photos app]
+
+Image support depends on your Windows version, the app, and the installed codecs. If Photos cannot read the file, use the browser method above. Check the Microsoft Store for a compatible viewer or official codec if your workflow needs it. An extension for HEIC or HEVC is not automatically the right fix for AVIF.
+
+Do not rename example.avif to example.jpg in File Explorer. Changing the extension changes the name, not the image encoding. Software that expects JPEG may still reject it.
+
+[H2: Convert an AVIF file to JPG]
+
+For an opaque photograph that another program cannot read, JPG is a common delivery format. Pixores has a dedicated [LINK: AVIF to JPG converter|/avif-to-jpg].
+
+- Select one static AVIF file up to 4 MB.
+- Click Convert to JPG and save the result.
+- Open the downloaded JPG in your intended app. Check its dimensions, orientation, and edges before replacing anything.
+
+The file is sent to the Pixores conversion endpoint. Keep the original AVIF, and do not upload a confidential image unless you are comfortable with that processing method. Animated AVIF is not supported by this tool.
+
+[H2: When PNG is the better choice]
+
+If the AVIF has a transparent background, choose [LINK: AVIF to PNG|/avif-to-png] instead. JPG does not support transparency; Pixores uses white where the source is transparent. PNG preserves the decoded alpha channel and is useful for graphics and logos. Conversion does not recover detail lost when the source was encoded.
+
+[H2: A real conversion check]
+
+On December 29, 2026, we created an original static 640 × 400 AVIF with a transparent corner and an opaque colored shape. The source was 2,114 bytes. Both live Pixores conversions succeeded. The downloaded JPG was 12,716 bytes, RGB, and the corner was white. The PNG was 11,033 bytes, RGBA, and the corner remained transparent. Both retained 640 × 400 dimensions.
+
+These sizes describe that specific test image, not a general compression promise. A photographic file can behave differently. To reproduce the comparison, use a small static AVIF containing transparency, convert it once to each format, compare the file properties, and view the PNG over a dark background.
+
+[H2: Choose the format for the job]
+
+Use AVIF when your complete workflow supports it; use JPG for compatibility with common photo workflows; use PNG for transparency or a lossless working copy of the decoded image. Read [LINK: WebP vs AVIF vs JPEG|/blog/webp-vs-avif-vs-jpeg] and [LINK: JPG vs PNG|/blog/jpg-vs-png] for the format trade-offs.
+`,
+  },
+  {
     slug: "how-to-create-youtube-thumbnail",
     title: "How to Create a YouTube Thumbnail: A Practical Design and Testing Guide",
     description:

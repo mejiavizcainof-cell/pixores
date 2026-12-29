@@ -1,4 +1,5 @@
 export const publicBlogSlugs = new Set([
+  "how-to-open-avif-file-on-windows",
   "how-to-create-youtube-thumbnail",
   "increase-image-resolution-ai",
   "jpg-vs-png",
